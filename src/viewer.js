@@ -3,7 +3,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {STLLoader} from 'three/addons/loaders/STLLoader.js'
 import {STLExporter} from 'three/addons/exporters/STLExporter.js'
 import {surfaceDesk} from './surface.js'
-function step(buffer,live,iges,quality){
+export function step(buffer,live,iges,quality){
  return new Promise((resolve,reject)=>{
   const worker=new Worker('./readstep.js')
   const start=Date.now()
@@ -16,6 +16,7 @@ function step(buffer,live,iges,quality){
     if(!data)return fail()
     resolve(data.map(m=>{
      const g=new T.BufferGeometry()
+     g.name=m.name;g.userData.tint=m.color
      g.setAttribute('position',new T.BufferAttribute(m.pos,3))
      g.setIndex(new T.BufferAttribute(m.index,1))
      return g

@@ -6,7 +6,7 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "node tests/check.mjs",
+    "test": "node tests/assembly.mjs && node tests/revision.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "postbuild": "node scripts/standalone.cjs",
@@ -15,6 +15,7 @@
   "type": "module",
   "dependencies": {
     "lucide": "^1.94.0",
+    "manifold-3d": "4.0.0",
     "occt-import-js": "^0.0.23",
     "three": "^0.188.0"
   },

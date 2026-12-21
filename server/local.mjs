@@ -16,6 +16,11 @@ const timestamps=[]
 const text=v=>typeof v==='string'?v.trim().slice(0,300):''
 const safeQuestion=v=>typeof v==='string'&&v.trim()&&v.length<=480&&!/sk-[\w.-]{15,}/i.test(v)
 function context(body){
+ if(body.id==='assembly'){
+  const {size,gates,ops}=body.info||{}
+  if(!Array.isArray(size)||size.length!==3||!size.every(Number.isFinite)||!Array.isArray(gates)||gates.length>12||!gates.every(g=>Array.isArray(g)&&g.length===2&&g.every(Number.isFinite))||!Number.isInteger(ops))return null
+  return {来源:'三维编辑器，只有当前零件的几何摘要，浇口圆柱为残留示意。不得推断熔体流动和工艺合格性。',三轴尺寸毫米:size,浇口直径与残留高度毫米:gates,局部操作次数:ops}
+ }
  if(body.id==='revision'){
   return {来源:'INS-017 车壳模具定位镶件示例。原板 96 × 60 × 16 mm，定位通槽中心 X32 Y30，宽14 长24 圆角2，四孔直径6。镶件数量固定为1。尺寸变化需核对新版图，未校验运动干涉。只提供建议，不得代为签发或下单。',变更:text(body.info?.changes)||'无变化',状态:body.info?.review==='已复核'?'已复核':'待复核'}
  }

@@ -24,8 +24,10 @@ export function importedReview({reader,info,local,liveAnswer,checkFields,notify,
  const make=(action,label,cls='',extra='')=>`<button type="button" class="${cls}" data-review="${action}" ${extra}>${label}</button>`
  const spotNames=()=>[$('#name1').value.trim()||'重点 1',$('#name2').value.trim()||'重点 2']
  const initial=reader.seed()
+ reader.inherited?.forEach((q,i)=>{if(reader.valid(q))initial['AB'[i]]=q})
  const cfg={view:'all',tool:'',ratios:[1,1,1],points:{...initial},layers:{gates:true,focus:true,risks:true}}
  let selected='both',edited=new Set(),note='',answer='',revision=0,turns=[],pending=0
+ reader.inherited?.forEach((q,i)=>{if(reader.valid(q))edited.add('AB'[i])})
  const blocks=['fileActions','fileBar','pinTray','sizeFields','assessment']
  const fill=(id,html)=>{const el=$('#'+id);el.innerHTML=html;el.hidden=false}
  app.classList.add('hasPart')

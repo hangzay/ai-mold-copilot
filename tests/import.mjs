@@ -33,7 +33,7 @@ async function onSurface(key){
  if(await get('pin-'+key).getAttribute('aria-pressed')==='true')throw Error('Cannot attach '+key+' to the mesh '+JSON.stringify(rect))
 }
 try{
- await page.goto(base+'#model')
+ await page.goto(base+'#inspect')
  await setFile(file)
  console.log('loaded',await $('#dimensions').innerText())
  assert.equal(await page.locator('[data-pin]').count(),4)

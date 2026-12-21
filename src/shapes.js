@@ -13,7 +13,7 @@ function rect(x,y,w,h,r){
  r=Math.min(r,h*.48,w*.48)
  return [[x+r,y],[x+w-r,y],[x+w,y+r],[x+w,y+h-r],[x+w-r,y+h],[x+r,y+h],[x,y+h-r],[x,y+r]]
 }
-function shell(id,{size:s,detail:d,feature:f,wall:t}){
+export function shell(id,{size:s,detail:d,feature:f,wall:t}){
  const group=new T.Group()
  function add(g,shade=paint[id]){
   g.computeVertexNormals()

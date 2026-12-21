@@ -230,7 +230,24 @@ export function surfaceDesk({el,renderer,control,camera,scene,root,meshes,dim,ce
   }
   return output
  }
- return {source,reset,render,seed,update,valid,captures,
+ function closest(coords){
+  const goal=new T.Vector3().fromArray(coords),q=new T.Vector3(),b=new T.Vector3()
+  let min=Infinity,result
+  for(let m=0;m<meshes.length;m++){
+   const g=meshes[m].geometry,count=(g.index||g.attributes.position).count/3
+   for(let i=0;i<count;i++){
+    const t=face(m,i)
+    t.closestPointToPoint(goal,q)
+    const sq=q.distanceToSquared(goal)
+    if(sq>=min||!t.getBarycoord(q,b))continue
+    const u=Math.max(0,Math.min(1,b.y))
+    result=[m,i,u,Math.max(0,Math.min(1-u,b.z))];min=sq
+    if(min<1e-12)return result
+   }
+  }
+  return result
+ }
+ return {source,reset,render,seed,update,valid,captures,closest,
   coordinate:q=>world(q).add(center).toArray(),
   distance:(a,b)=>world(a).distanceTo(world(b)),
   bind(pick,miss){onPick=pick;onMiss=miss},

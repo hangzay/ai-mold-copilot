@@ -30,11 +30,9 @@ function transform(source,file){
   source=change(source,"await fetch('./shield.step')","new Response(OfflineMold.blob('shield.step'))")
   source=change(source,'href="./shield.step" download>','href="./shield.step" download="shield.step">')
   source=source.replace(/\.\/(media\/[a-z]+\.(?:mp4|webp)|mark\.svg|shield\.step)"/g,(_,s)=>'$'+'{OfflineMold.url("'+s+'")}"')
-  source=change(source,'公开版使用预设讲解和本地指令，本机版支持实时问答。','本 HTML 离线版使用预设讲解和本地指令，不调用在线模型。')
-  source=change(source,'交互演示 · 样例数据仅用于流程说明','离线演示 · 样例数据仅用于流程说明')
-  source=change(source,'location.href','(OfflineMold.web+location.hash)')
-  source=change(source,'已复制链接，含零件、外观要求和调整参数','已复制网页版链接，包含零件和评审参数')
-  source=change(source,'复制当前链接','复制网页版链接')
+ }
+ if(file==='solid.js'){
+  source=change(source,"fetch('./kernel/manifold.wasm')","new Response(OfflineMold.blob('kernel/manifold.wasm'))")
  }
  if(file==='imported.js'){
   source=change(source,"location.href.split('#')[0]","OfflineMold.web")
@@ -50,6 +48,7 @@ async function run(){
  const build=await rolldown({
   input:path.join(site,'src','main.js'),platform:'browser',
   plugins:[{name:'file-protocol',transform(code,id){
+   if(id.replaceAll('\\','/').endsWith('/manifold-3d/manifold.js'))return {code:code.replaceAll('import.meta.url','document.baseURI'),map:null}
    if(!path.resolve(id).startsWith(path.join(site,'src')+path.sep))return
    return {code:transform(code,path.basename(id)),map:null}
   }}]
@@ -67,7 +66,7 @@ async function run(){
  css=css.replace(/url\([^)]*hero-[^)]*\)/g,'var(--mold-hero)')
  assert(css.includes('var(--mold-hero)'))
  assert(!/url\([^)]*\.webp/i.test(css))
- const media={'mark.svg':'image/svg+xml','shield.step':'application/step','media/tour.mp4':'video/mp4'}
+ const media={'mark.svg':'image/svg+xml','shield.step':'application/step','media/tour.mp4':'video/mp4','kernel/manifold.wasm':'application/wasm'}
  for(const name of ['frame','gt','hero','hood','inspection','shield','shoulder'])media['media/'+name+'.webp']='image/webp'
  const packed=Object.fromEntries(Object.entries(media).map(([k,t])=>[k,[t,b64(bin(k))]]))
  const loader=read('kernel/occt-import-js.js')
@@ -100,7 +99,7 @@ async function run(){
   document.documentElement.style.setProperty('--mold-hero','url("'+url('media/hero.webp')+'")')
   return {blob,url,kernel,web:document.getElementById('packed-media').dataset.web}
  }
- const notices=['licenses/three.txt','licenses/lucide.txt','kernel/license.occt-import-js.txt','kernel/license.occt.txt'].map(f=>f+'\n'+read(f)).join('\n\n')
+ const notices=['licenses/three.txt','licenses/lucide.txt','licenses/manifold.txt','kernel/license.occt-import-js.txt','kernel/license.occt.txt'].map(f=>f+'\n'+read(f)).join('\n\n')
  const sanitize=s=>s.replace(/<\/script/gi,'<\\/script')
  const resources=[
   '<script type="application/json" id="packed-media" data-web="'+publicPage+'">'+JSON.stringify(packed)+'</script>',
