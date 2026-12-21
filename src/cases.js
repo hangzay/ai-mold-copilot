@@ -22,6 +22,20 @@ export function decision(p,focus){
  reason:both?'两个区域都需要保持外观完整。示意图中，A、B 各有一处风险落在重点区域，建议补充第三种进胶方案。':
  '方案 '+chosen+' 的示意风险区位于'+p.face[1-i]+'，避开了重点检查的'+p.face[i]+'。请确认该位置能否接受接痕。',chosen:both?'':chosen}
 }
+export function actionFor(p,q) {
+ const msg=q.replace(/[\s，。！、]/g,'')
+ if(!msg||/[?？]|如果|假如|能否|怎么|如何|不要切换|不想|不用|不要打开|不需要/.test(msg))return null
+ if(/^(请|帮我|请帮我)?(生成|打开|查看|预览)(一份|一页|本次|当前|我的)?(评审单|评审报告|报告)$/.test(msg))return {report:true}
+ if(/^(请|帮我|请帮我)?(切换到|换成|切到|打开|看看)/.test(msg)){
+  const next=cases.find(c=>msg.includes(c.name)||msg.includes(c.name.slice(-2)))
+  if(next&&next.id!==p.id)return {next:next.id}
+ }
+ const terms={gt:[/车门|门板/,/底沿|底边|下沿/],shield:[/中央|正面|中心/,/上方|上部/],shoulder:[/顶面|顶部/,/后侧|后缘/],hood:[/中部|中间|中央/,/后缘|后边/],frame:[/窗柱|细柱|中柱/,/横梁|下梁/]}[p.id]
+ const [a,b]=terms.map(regex=>regex.test(msg))
+ if(/两处都|两个区域都|两边都|全部检查|都不能有|都要检查|都很重要|也要检查|也外露|也不能有/.test(msg))return {area:'both'}
+ if((a||b)&&/检查|关注|不能有|不允许|只看|优先看|重点|切换到|改为|改成/.test(msg))return {area:a&&b?'both':a?'A':'B'}
+ return null
+}
 export function explain(p,focus,q){
  const d=decision(p,focus), a=p.face[0],b=p.face[1]
  if(/文件|格式|模型|导入|上传/i.test(q))return '使用“导入模型”在本地查看 STEP、STP 或 STL，可旋转和测量包围盒。自选零件只能整理资料，不能套用当前样例的风险判断。'

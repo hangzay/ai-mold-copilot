@@ -1,5 +1,5 @@
 import {createElement,ArrowRight,ArrowUpRight,ArrowLeft,ArrowUp,Box,Layers,CloudUpload,FileText,Printer,Check,ChevronDown,ChevronRight,ScanLine,Menu,X,Expand,Sparkles,Eye,EyeOff,Link2,Plus,Minus,RotateCcw,MousePointer2,Orbit,Download,Info,PanelTop,ClipboardCheck,SlidersHorizontal,View,ShieldCheck,BookOpen,Grid2x2,Play,Move3d,Lightbulb,MessagesSquare} from 'lucide'
-import {cases,decision,explain} from './cases.js'
+import {cases,decision,explain,actionFor} from './cases.js'
 const icons={ArrowRight,ArrowUpRight,ArrowLeft,ArrowUp,Box,Layers,CloudUpload,FileText,Printer,Check,ChevronDown,ChevronRight,ScanLine,Menu,X,Expand,Sparkles,Eye,EyeOff,Link2,Plus,Minus,RotateCcw,MousePointer2,Orbit,Download,Info,PanelTop,ClipboardCheck,SlidersHorizontal,View,ShieldCheck,BookOpen,Grid2x2,Play,Move3d,Lightbulb,MessagesSquare}
 const ic=(name,size=19)=>createElement(icons[name],{width:size,height:size,'stroke-width':1.8,'aria-hidden':'true'}).outerHTML
 const $=q=>document.querySelector(q),app=$('#app'), modal=$('#modal')
@@ -43,7 +43,7 @@ function home(){
  <div class="tiles">${cases.map((p,i)=>`<a class="tile" href="${route(p.id)}"><div class="pic">
  <img src="${image(p)}" alt="${p.name}"><span>0${i+1}</span></div><div class="tiletext"><h3>${p.name}${ic('ArrowUpRight',18)}</h3><p>${p.type}</p></div></a>`).join('')}</div>
  <p class="small muted">样例中的风险标记为预设示意，供体验评审流程使用。</p></section>
- <section id="features"><div class="wrap features"><div class="featurescopy"><div class="kicker">产品功能</div><h2>早一点发现问题，<br>少一次反复试模的可能</h2>
+ <section id="features"><div class="wrap features"><div class="featurescopy"><div class="kicker">产品功能</div><h2>开模前多比较一次，<br>试模后少一分返工风险</h2>
  <div id="featurelist">${[['ScanLine','把风险标在零件上','在同一视角下对照方案 A 和 B，点击橙色区域查看可能的熔接痕。'],['Sparkles','让助手解释取舍','选择车门、底沿或两者，查看不同外观要求下的复核建议。'],['FileText','生成可打印的评审单','把进胶条件、风险对比图和工程师备注放在一页，带到试模现场。']].map(([i,h,d])=>`<article>${ic(i,22)}<div><h3>${h}</h3><p>${d}</p></div></article>`).join('')}</div></div>
  <figure><img src="./media/inspection.webp" loading="lazy" alt="质检员检查跑车的车门和底沿"><figcaption>首轮试模 · 外观复核示意</figcaption></figure></div></section>
  <section class="wrap instructions" id="guide"><div class="sectionhead"><h2>三步完成样例评审</h2>${tag('开始评审 '+ic('ArrowRight'),route('gt'),'textlink')}</div>
@@ -92,7 +92,7 @@ function review(){
  <div class="insight"><h3>${d.title}</h3><p>${d.reason}</p></div>
  <div class="follow"><strong>试模时检查</strong><p>${p.check}</p></div>
  <div id="log" aria-live="polite"></div>
- <div class="questions">${['为什么会有接痕？','还缺哪些参数？','怎么验证？'].map((q,n)=>btn('ask'+n,q,'question')).join('')}</div>
+ <div class="questions">${[focus==='both'?'只检查'+p.face[0]:'两处都要检查','还缺哪些参数？','怎么验证？'].map((q,n)=>btn('ask'+n,q,'question')).join('')}</div>
  <form id="ask"><input aria-label="向评审助手提问" maxlength="360" placeholder="询问这个零件的进胶方案…" autocomplete="off"><button aria-label="发送问题">${ic('ArrowUp',18)}</button></form></aside></div>
  <div class="reviewFoot">${ic('ShieldCheck',16)}<span>非工程计算结果。正式开模前，请工程师核实材料牌号、工艺条件和真实仿真结果。</span>
  ${p.id==='shield'?tag('打开盾牌 STEP 示例','#model/example','textlink'):''}</div>
@@ -107,6 +107,18 @@ function drawHistory(){
 async function ask(q){
  q=q.trim()
  if(!q)return
+ const cmd=actionFor(active,q)
+ if(cmd?.report){$('#ask input').value='';document.querySelector('[data-act="report"]').click();return}
+ if(cmd?.next){location.hash=route(cmd.next);return}
+ if(cmd?.area){
+  const next=decision(active,cmd.area)
+  if(focus!==cmd.area){
+   focus=cmd.area;note='';token++;history=[]
+   window.history.replaceState(null,'',route(active.id)+'/'+focus)
+  }
+  history.push([q,'已将重点外观面设为'+next.area+'。'+next.title+'，评审单已同步。'])
+  history=history.slice(-6);redraw();return
+ }
  const p=active,d=decision(p,focus), f=focus
  let pair=[q,'正在整理评审资料…']
  history.push(pair);history=history.slice(-6);drawHistory();$('#ask input').value=''
