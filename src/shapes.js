@@ -13,7 +13,7 @@ function rect(x,y,w,h,r){
  r=Math.min(r,h*.48,w*.48)
  return [[x+r,y],[x+w-r,y],[x+w,y+r],[x+w,y+h-r],[x+w-r,y+h],[x+r,y+h],[x,y+h-r],[x,y+r]]
 }
-function shell(id,{size:s,detail:d,wall:t}){
+function shell(id,{size:s,detail:d,feature:f,wall:t}){
  const group=new T.Group()
  function add(g,shade=paint[id]){
   g.computeVertexNormals()
@@ -25,19 +25,19 @@ function shell(id,{size:s,detail:d,wall:t}){
   const a=outline instanceof T.Shape?outline:path(outline)
   for(const ring of holes)a.holes.push(path(ring,true))
   const radius=Math.min(bevel,depth*.26)
-  const geo=new T.ExtrudeGeometry(a,{depth:depth-2*radius,bevelThickness:radius,bevelSize:radius,bevelEnabled:radius>0,bevelSegments:3,curveSegments:22})
+  const geo=new T.ExtrudeGeometry(a,{depth:depth-2*radius,bevelThickness:radius,bevelSize:radius,bevelEnabled:radius>0,bevelSegments:5,curveSegments:48})
   geo.translate(0,0,z+radius)
   return add(geo)
  }
  if(id==='shield'){
   const contour=(k)=>mirror([[-1,-s*.52*k],[-.22*s*k,-.23*s*k],[-.30*s*k,.21*s*k],[-.27*s*k,.37*s*k],[-.21*s*k,.48*s*k],[-.065*s*k,.48*s*k],[-.05*s*k,.45*s*k]])
-  const slot=rect(-d/2,.16*s,d,s*.125,1.4)
+  const slot=rect(-d/2,.16*s,d,f,1.4)
   plate(contour(1),[slot]);plate(contour(.94),[slot],.82,t)
-  plate(rect(-d/2-1.6,.16*s-1.6,d+3.2,s*.125+3.2,2),[slot],1.3,t+.82)
+  plate(rect(-d/2-1.6,.16*s-1.6,d+3.2,f+3.2,2),[slot],1.3,t+.82)
   for(const i of [-1,1])plate([[i*1.5,-s*.39],[i*.19*s,-s*.08],[i*.215*s,s*.095],[i*.049*s,s*.07]],[],.82,t+.82)
  }else if(id==='frame'){
   const w=s/2,h=s*.38,k=5
-  const holes=[rect(-w+6,-1,w-6-d/2,h-6,k*.54),rect(d/2,-1,w-6-d/2,h-6,k*.54)]
+  const holes=[rect(-w+f,-1,w-f-d/2,h-f,k*.54),rect(d/2,-1,w-f-d/2,h-f,k*.54)]
   for(let i=0;i<3;i++)holes.push(rect(-w*.5,-h*.24-3.7*i,w,1.9,.4))
   plate(rect(-w,-h,2*w,2*h,k),holes)
   for(let i of [-1,1]){
@@ -48,14 +48,14 @@ function shell(id,{size:s,detail:d,wall:t}){
  }else if(id==='hood'){
   const plateShape=mirror([[-.25*s,-.39*s],[-.44*s,-.34*s],[-.50*s,.29*s],[-.41*s,.38*s],[-.24*s,.32*s]])
   const holes=[]
-  for(const sign of [-1,1])for(let i=0;i<4;i++)holes.push(rect(sign*d/2-.081*s,-.095*s+i*s*.05,.162*s,.033*s,.7))
+  for(const sign of [-1,1])for(let i=0;i<f;i++)holes.push(rect(sign*d/2-.081*s,-.095*s+i*s*.05,.162*s,.033*s,.7))
   plate(plateShape,holes)
   for(const sign of [-1,1])plate([[sign*s*.29,-s*.30],[sign*s*.423,-s*.29],[sign*s*.48,s*.27],[sign*s*.411,s*.30]],[],1.7,t)
   plate(mirror([[-.005*s,-.31*s],[-.02*s,.29*s]]),[],1.4,t)
   for(let mesh of group.children)mesh.rotation.x=-.59
  }else if(id==='shoulder'){
   const out=mirror([[-s*.29,-s*.36],[-s*.47,-s*.25],[-s*.50,s*.17],[-s*.31,s*.39],[-s*.15,s*.43]])
-  const vents=[-.23,0,.23].map(v=>rect(v*s-d/2,.01*s,d,s*.27,.9))
+  const vents=[-.23,0,.23].map(v=>rect(v*s-d/2,.01*s,d,f,.9))
   plate(out,vents)
   for(const sign of [-1,1]){
    const part=plate(rect(-s*.21,-s*.27,.42*s,.55*s,s*.09),[rect(-.085*s,-.085*s,s*.17,s*.17,s*.042)])
@@ -64,7 +64,7 @@ function shell(id,{size:s,detail:d,wall:t}){
   plate(rect(-.34*s,-s*.33,s*.68,s*.12,1),[],s*.042,t)
  }else{
   // Sport coupe viewed broadside along Z. Wheel cut-outs and curved roof frame.
-  const L=s/2, wheel=Math.min(s*.112,d*.415), w=s*.202
+  const L=s/2, wheel=Math.min(s*.112,d*.415), w=(f-t-2.6)/2
   const fy=d*.54
   const side=new T.Shape()
   side.moveTo(-L,0);side.lineTo(-.425*s,0)
@@ -93,7 +93,7 @@ function shell(id,{size:s,detail:d,wall:t}){
  const box=new T.Box3().setFromObject(group,true)
  const axis=id==='shield'?'y':'x'
  group.scale[axis]=s/(box.max[axis]-box.min[axis])
- if(id==='gt')group.scale.y=d/(box.max.y-box.min.y)
+ if(id==='gt'){group.scale.y=d/(box.max.y-box.min.y);group.scale.z=f/(box.max.z-box.min.z)}
  group.updateMatrixWorld()
  box.setFromObject(group,true)
  group.position.sub(box.getCenter(new T.Vector3()));group.updateMatrixWorld()

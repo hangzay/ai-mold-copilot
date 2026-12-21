@@ -2,7 +2,10 @@ importScripts('./kernel/occt-import-js.js')
 self.onmessage = async ({data})=>{
  try{
    const occt=await occtimportjs({locateFile: name=>new URL('./kernel/'+name,self.location).href})
-   const result=occt.ReadStepFile(new Uint8Array(data),{linearUnit:'millimeter'})
+   const opts={linearUnit:'millimeter'}
+   if(data.quality!=='auto')Object.assign(opts,{linearDeflectionType:'bounding_box_ratio',linearDeflection:data.quality==='fine'?.00025:.004,angularDeflection:data.quality==='fine'?.18:.75})
+   const read=data.iges?occt.ReadIgesFile:occt.ReadStepFile
+   const result=read(new Uint8Array(data.buffer),opts)
    if(!result.success||!result.meshes.length)throw Error()
    const send=[]
    const shapes=result.meshes.map(m=>{

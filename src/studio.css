@@ -31,6 +31,22 @@ dialog.studioModal.wide{width:min(1060px,96vw)}
 .rightStudio{padding:23px 27px}.rightStudio h3{font-size:17px;margin-bottom:18px}
 .range{display:block;margin:0 0 17px;font-size:14px}.range span{display:flex;justify-content:space-between;align-items:center}.range output{font-variant-numeric:tabular-nums;font-weight:bold;color:var(--teal)}
 .range input{accent-color:var(--teal);width:100%;margin:11px 0 0;cursor:pointer}
+.range .exact{gap:5px;color:var(--teal);font-size:13px}
+.range .exact input{width:92px;margin:0;padding:4px 6px;text-align:right;border:1px solid #ccdae3;border-radius:6px;cursor:text;font-weight:600}
+.rightStudio .range{margin-bottom:10px}
+#qualityLine{display:flex;gap:10px;align-items:center;color:#50697b;flex-wrap:wrap;font-size:13px;padding:12px 20px;border-bottom:1px solid var(--line)}
+#quality{padding:4px;border:1px solid var(--line);border-radius:5px;color:var(--teal);background:white}
+#custom.hasPart #qualityLine{display:none}
+.draftTools{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;font-size:14px}
+.draftTools>div:not([hidden]){display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.draftTools label{min-width:0;flex:1}
+.draftTools small{font-size:12px;display:block;color:#577083;line-height:1.65}
+#draftKey b{font-size:13px;color:#007d72}#draftKey b:nth-child(2){color:#b36200}#draftKey b:last-child{color:#7446b2}
+#draftKey b:before{content:"";display:inline-block;width:10px;height:10px;background:currentColor;margin-right:5px;border-radius:2px}
+#materialLibrary{margin:16px 0;background:#f4f8fa;padding:10px 12px;border:0;border-radius:8px;font-size:13px}
+#materialLibrary summary{font-size:14px;padding:0;cursor:pointer;color:var(--teal);font-weight:600}
+#materialLibrary p,#materialLibrary small{font-size:12px;margin:8px 0;color:#51687b;display:block}
+#materialLibrary>div{display:flex;gap:15px;margin-top:12px}#materialLibrary button{font-size:13px}
 .rightStudio h3:nth-of-type(2){border-top:1px solid var(--line);padding-top:16px}
 .proc{display:grid;gap:12px;grid-template-columns:1fr 1fr}
 .proc label{font-size:13px;color:var(--muted)}

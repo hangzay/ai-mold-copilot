@@ -6,7 +6,8 @@ export const shapes={
  frame:[['窗框宽度',72,152,108,1],['中柱宽度',3,14,6,1]]
 }
 export const materials=['ABS','PP','PC','PC+ABS','PA6','POM']
-export const fields=id=>({size:shapes[id][0],detail:shapes[id][1],wall:['名义壁厚',1,4,2,.1],mold:['模具温度',10,180,null,1],melt:['熔体温度',100,400,null,1],time:['注射时间',.1,45,null,.1]})
+const feature={gt:['车身总宽',45,110,78,.01],shield:['观察孔高度',4,12,10,.01],shoulder:['通风槽长度',6,12,11,.01],hood:['风口排数',2,5,4,1],frame:['窗框边宽',4,11,6,.01]}
+export const fields=id=>({size:[...shapes[id][0].slice(0,4),.01],detail:[...shapes[id][1].slice(0,4),.01],feature:feature[id],wall:['名义壁厚',1,4,2,.01],mold:['模具温度',10,180,null,1],melt:['熔体温度',100,400,null,1],time:['注射时间',.1,45,null,.1]})
 export function normalize(p,raw={}){
  const c={material:materials.includes(raw.material)?raw.material:'ABS'}
  for(const [k,[label,min,max,defaultValue,step]] of Object.entries(fields(p.id))){
@@ -25,7 +26,7 @@ export function altered(p,c){return JSON.stringify(normalize(p,c))!==JSON.string
 export function gateLabel(p,c,i){return moved(p,c,i)?'自定点 '+c['point'+i].join(' / ')+'%':p.gate[i]+'进胶'}
 export function summary(p,c){
  const [s,d]=shapes[p.id]
- return [c.material,s[0]+' '+c.size+' mm',d[0]+' '+c.detail+' mm','壁厚 '+c.wall+' mm',c.mold?'模温 '+c.mold+' °C':'',c.melt?'熔温 '+c.melt+' °C':'',c.time?'注射 '+c.time+' s':''].filter(Boolean).join(' · ')
+ return [c.material,s[0]+' '+c.size+' mm',d[0]+' '+c.detail+' mm',feature[p.id][0]+' '+c.feature+(p.id==='hood'?' 排':' mm'),'壁厚 '+c.wall+' mm',c.mold?'模温 '+c.mold+' °C':'',c.melt?'熔温 '+c.melt+' °C':'',c.time?'注射 '+c.time+' s':''].filter(Boolean).join(' · ')
 }
 export function encodeParams(p,c){
  if(!altered(p,c))return ''

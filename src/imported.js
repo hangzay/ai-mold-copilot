@@ -1,3 +1,4 @@
+import {proposal,confirmChanges,mm} from './changes.js'
 const fields=['mat','grade','mold','melt','time','wall']
 const pinLabels={A:'进胶 A',B:'进胶 B',F1:'重点 1',F2:'重点 2',RA:'接痕 A',RB:'接痕 B'}
 const modes={all:'三维',both:'对比',A:'方案 A',B:'方案 B'}
@@ -41,13 +42,63 @@ export function importedReview({reader,info,local,liveAnswer,checkFields,notify,
  <div class="axisFields">${reader.source.map((v,i)=>`<label>${'XYZ'[i]} (mm)<input type="number" step="any" data-axis="${i}" value="${round(v)}" ${v<=0?'disabled':''}></label>`).join('')}</div>
  <div class="scaleRow"><label><input type="checkbox" id="lockAxes" checked> 等比缩放</label><output id="percent"></output></div>
  <input type="range" id="sizeRatio" aria-label="整体缩放百分比" min="25" max="250" value="100" step="1">
- <div class="stlRow"><small>壁厚仅作工艺记录</small>${make('export',ic('Download',15)+'导出 STL','textlink')}</div>`)
+ <div class="stlRow"><small>壁厚仅作工艺记录</small>${make('export',ic('Download',15)+'导出 STL','textlink')}</div>
+ <div class="draftTools"><strong>拔模角初筛</strong><div><label>开模方向<select id="draftAxis"><option value="">关闭</option>${['+Z','-Z','+Y','-Y','+X','-X'].map(x=>'<option>'+x+'</option>').join('')}</select></label>
+ <label>角度阈值 (°)<input id="draftAngle" type="number" step="0.1" min="0.1" max="30" value="2"></label></div>
+ <div id="draftKey" hidden><b>正向</b><b>低角度</b><b>反向</b></div><small id="draftSummary"></small><small>按面法向着色，反向面需人工核对倒扣。</small></div>`)
+ let prevScale=''
+ function screenDraft(){
+  const axis=$('#draftAxis').value,angle=$('#draftAngle')
+  if(!angle.value||!angle.validity.valid)angle.value=2
+  $('#draftKey').hidden=!axis
+  $('#draftSummary').textContent=reader.draft(axis,+angle.value)
+  prevScale=String(cfg.ratios)
+ }
+ on($('#draftAxis'),'change',screenDraft);on($('#draftAngle'),'change',screenDraft)
+ $('#wall').parentElement.parentElement.insertAdjacentHTML('afterend',`<details id="materialLibrary"><summary>材料记录与缩水预估</summary>
+ <p>按牌号和工艺保存到当前浏览器。请先核实材料数据，默认不预设收缩率。</p>
+ <label>线收缩率 (%)<input id="shrinkage" type="number" min="0" max="10" step=".001" placeholder="按材料单填写"></label>
+ <small>输入范围 0 至 10%，以模腔尺寸为基准。按原件尺寸 ÷ (1 − 收缩率) 估算等向补偿。</small>
+ <p id="allowance"></p>${make('compensate','预览补偿尺寸','textlink')}
+ <label>保存的工艺记录<select id="processList"></select></label>
+ <div>${make('saveGrade','保存当前','textlink')+make('loadGrade','载入','textlink')+make('deleteGrade','移除','textlink')}</div></details>`)
+ const storeKey='mold-grade-v1'
+ let saved=[]
+ function options(){
+  const valid=x=>Array.isArray(x)&&x.length===7&&x.every(v=>typeof v==='string'&&v.length<=60)
+  try{saved=JSON.parse(localStorage.getItem(storeKey)||'[]').filter(valid).slice(0,50)}catch{saved=[]}
+  $('#processList').innerHTML=saved.length?saved.map((v,i)=>`<option value="${i}">${esc(v[0]+' · '+v[1]+' / '+(v[6]?v[6]+'%':'待核'))}</option>`).join(''):'<option value="">暂无记录</option>'
+ }
+ function materialAction(action){
+  const index=$('#processList').value,rec=saved[index]
+  if(action!=='saveGrade'&&!rec)return notify('请先保存或选择记录。')
+  if(action==='loadGrade'){
+   fields.forEach((k,i)=>$('#'+k).value=rec[i]);$('#shrinkage').value=rec[6];allowance();clearRisks();update();notify('已载入工艺记录，请核对材料与适用条件。');return
+  }
+  let next=saved.slice()
+  if(action==='saveGrade'){
+   if(!$('#grade').value.trim()||!$('#shrinkage').validity.valid)return notify('请核对牌号和收缩率。')
+   const row=[...fields.map(k=>$('#'+k).value.trim()),$('#shrinkage').value]
+   if(saved.some(v=>JSON.stringify(v)===JSON.stringify(row)))return notify('相同记录已保存。')
+   if(saved.length>=50)return notify('请先移除不再使用的记录。')
+   next.unshift(row)
+  }else next.splice(Number(index),1)
+  try{localStorage.setItem(storeKey,JSON.stringify(next));options();notify(action==='saveGrade'?'已保存到当前浏览器。':'已移除当前记录。')}catch{notify('浏览器未允许保存本地记录。')}
+ }
+ function allowance(){
+  const rate=$('#shrinkage')
+  const k=rate.value&&rate.validity.valid?1/(1-Number(rate.value)/100):null
+  $('#allowance').textContent=k?'预估包围盒 '+reader.source.map(n=>round(n*k)).join(' × ')+' mm':'请先填写经核对的收缩率。'
+  return k
+ }
+ options();allowance();on($('#shrinkage'),'input',allowance)
+ for(const id of ['mat','grade'])on($('#'+id),'input',()=>{$('#shrinkage').value='';allowance()})
  fill('assessment',`<section class="paper checks"><div class="dimensionTitle"><h2>进胶方案对比</h2>${make('compare',ic('Expand',15)+'并排查看','textlink')}</div>
  <div id="measure"></div><p id="verdict"></p><p class="fineprint">仅比较三维直线距离。接痕位置由工程师标注，距离不代表熔体流动路径或缺陷概率。</p></section>
  <div class="paper fileAI"><div class="atitle"><div class="aicon">${ic('Sparkles',20)}</div><h2>评审助手</h2><span>${local?'Qwen4 Max · 实时':'本地问答'}</span></div>
  <div id="fileLog" aria-live="polite"></div>
  <div class="questions">${['比较两套方案','还缺哪些参数？','怎么验证？'].map((label,i)=>make('ask-'+i,label,'question')).join('')}</div>
- <form id="importAsk"><input aria-label="评审问题" maxlength="420" placeholder="${local?'向 Qwen4 Max 提问…':'试试“只检查重点 1”或“打开评审单”'}" required><button aria-label="发送问题">${ic('ArrowUp',17)}</button></form>
+ <form id="importAsk"><input aria-label="评审问题" maxlength="420" placeholder="试试“X 改为 48 mm”或“打开评审单”" required><button aria-label="发送问题">${ic('ArrowUp',17)}</button></form>
  <p class="fineprint">${local?'提问时发送尺寸、工艺、标注摘要和最近两轮问答。原始文件与文件名留在本机。':'根据当前几何和工艺资料提供本地提示。支持切换重点、对比方案和打开评审单。'}</p></div>`)
  const banner=$('#recover')
  function recover(){
@@ -70,6 +121,9 @@ export function importedReview({reader,info,local,liveAnswer,checkFields,notify,
    cfg.ratios=c.scale;cfg.points=Object.fromEntries(Object.keys(pinLabels).filter(k=>c.points[k]).map(k=>[k,c.points[k]]))
    cfg.view=c.view;selected=c.focus;edited=new Set(c.edited.filter(k=>baseKeys.includes(k)))
    $('#lockAxes').checked=!!c.lock
+   if(['+X','-X','+Y','-Y','+Z','-Z'].includes(c.screen)&&Number.isFinite(c.angle)&&c.angle>=.1&&c.angle<=30){
+    $('#draftAxis').value=c.screen;$('#draftAngle').value=c.angle
+   }
    fields.forEach((k,i)=>$('#'+k).value=c.proc[i])
    c.labels.forEach((v,i)=>$('#name'+(i+1)).value=v)
    banner.textContent='已核对原始文件，评审参数和三维标注已恢复。'
@@ -94,6 +148,7 @@ export function importedReview({reader,info,local,liveAnswer,checkFields,notify,
   app.querySelector('[data-review=confirm]').hidden=edited.size===4
   $('#pinHint').textContent=cfg.tool?'正在标注「'+pinLabels[cfg.tool]+'」。点击实体表面放置，再点按钮或按 Esc 取消。':(edited.size<4?'初始点位待确认。':'四个点位已指定。')+'拖动标记或选择上方点位后点击表面。标记可透视背面。'
   reader.update(cfg)
+  if(prevScale!==String(cfg.ratios)&&$('#draftAxis').value)screenDraft()
   info.dims=reader.dims;$('#dimensions').textContent=info.dims
  }
  const dist=(a,b)=>reader.distance(cfg.points[a],cfg.points[b])
@@ -178,14 +233,17 @@ export function importedReview({reader,info,local,liveAnswer,checkFields,notify,
    ...['A','B'].map(k=>k+' 到 1、2 的直线距离分别为 '+format(dist(k,'F1'))+'、'+format(dist(k,'F2'))+'，手标接痕至所选位最近距离 '+markText(k)),result()].join('\n')
  }
  function report(){
+  const screening=$('#draftAxis').value
+  if(screening)reader.draft('',0)
   const pics=reader.captures()
+  if(screening)screenDraft()
   const name=info.name.slice(0,95)
   const proc=[[$('#mat').value,$('#grade').value.trim()].filter(Boolean).join(' '),...['mold','melt','time','wall'].map((k,i)=>['模温','熔温','注射时间','名义壁厚'][i]+' '+($('#'+k).value?$('#'+k).value+[' °C',' °C',' s',' mm'][i]:'待确认'))].join('　')
   pop('自选零件评审单',`<article class="sheet userSheet"><div class="rhead">${brand}<span>几何对比与人工标注，未执行仿真</span></div>
    <h2>${esc(name)} 开模前评审单</h2><p>${esc(info.dims)}</p><p>${esc(proc)}</p>
    <h4>重点外观面　${esc(activeFocus().map(k=>spotNames()[+k[1]-1]).join('、'))}</h4>
    <div class="fileShots">${['A','B'].map(k=>`<figure><img src="${pics[k]}" alt="方案 ${k}"><figcaption>进胶 ${k}　(${xyz(k)}) mm</figcaption></figure>`).join('')}</div>
-   <p>紫色为检查位，橙色为手动标注的接痕。背面标记可见。</p>
+   <p>${screening?'拔模初筛 '+screening+' / '+$('#draftAngle').value+'°　'+esc($('#draftSummary').textContent):'紫色为检查位，橙色为手动标注的接痕。背面标记可见。'}</p>
    ${measurements()}<p>${esc(result())}</p>
    <h4>试模复核</h4><p>按相同机位拍摄两处重点外观面，记录实际接痕并核对装配可见性。直线距离不代表熔体流动路径。</p>
    <h4>待确认资料</h4><p>${esc($('#missing').textContent)}　请确认浇口类型和实际尺寸。</p>
@@ -197,8 +255,8 @@ export function importedReview({reader,info,local,liveAnswer,checkFields,notify,
  async function share(){
   if(!reader.digest)return notify('复制链接需要 HTTPS 或本机版')
   const hash=encode({id:reader.digest,view:cfg.view,scale:cfg.ratios,lock:$('#lockAxes').checked,edited:[...edited],points:cfg.points,focus:selected,
-   labels:[$('#name1').value,$('#name2').value],proc:fields.map(k=>$('#'+k).value)})
-  const url=location.href.split('#')[0]+(example?'#model/example':'#model')+'?setup='+hash
+   screen:$('#draftAxis').value,angle:Number($('#draftAngle').value),labels:[$('#name1').value,$('#name2').value],proc:fields.map(k=>$('#'+k).value)})
+  const url=location.href.split('#')[0]+(example?'#model/example':'#model')+'?setup='+hash+'&mesh='+reader.quality
   pop('分享评审设置',`<div class="modalbody"><p>链接含比例、点位、名称和工艺资料。请仅发给获准查看这些信息的人。链接不含图纸、文件名、备注或聊天记录。</p><p>${example?'接收方打开即可载入示例。':'接收方需在网页中选择同一份原始文件。'}</p><input aria-label="评审链接" id="reviewUrl" readonly value="${esc(url)}"><div class="actions"><button class="btn deep" id="copyReview">复制评审链接</button></div></div>`)
   $('#copyReview').onclick=async()=>{
    const input=$('#reviewUrl')
@@ -220,6 +278,21 @@ export function importedReview({reader,info,local,liveAnswer,checkFields,notify,
   q=q.trim()
   if(!q||pending)return
   $('#importAsk input').value=''
+  const axesKeys=['x','y','z']
+  const dims=Object.fromEntries(axesKeys.map((k,i)=>[k,round(reader.source[i]*cfg.ratios[i])]))
+  const next=proposal(q,Object.fromEntries(axesKeys.map(k=>[k,{aliases:[k,k+'轴',k+'尺寸'],units:mm}])),dims)
+  if(next){
+   const indices=[0,1,2].filter(i=>next[axesKeys[i]]!==dims[axesKeys[i]])
+   if(!indices.length)return notify('当前已是该尺寸。')
+   const ratios=cfg.ratios.slice(),locked=$('#lockAxes').checked
+   for(const i of indices)ratios[i]=next[axesKeys[i]]/reader.source[i]
+   if(ratios.some(v=>!Number.isFinite(v)||v<.01||v>100))return notify('请核对尺寸，需为原尺寸的 1% 至 100 倍。')
+   if(locked&&indices.length>1)return notify('调整多个轴前，请取消等比缩放。')
+   if(locked)ratios.fill(ratios[indices[0]])
+   return confirmChanges(pop,axesKeys.map((k,i)=>k.toUpperCase()+'　'+dims[k]+' → '+round(reader.source[i]*ratios[i])+' mm'),()=>{
+    cfg.ratios=ratios;clearRisks();axes();update();notify('三轴尺寸已更新。')
+   })
+  }
   const cmd=q.replace(/[，。！\s]/g,'')
   if(/^(请|帮我)?(生成|打开|查看|预览)(评审单|报告|评审报告)$/.test(cmd))return report()
   let code=''
@@ -269,9 +342,19 @@ export function importedReview({reader,info,local,liveAnswer,checkFields,notify,
    case 'clearMarks':delete cfg.points.RA;delete cfg.points.RB;cfg.tool='';update();break
    case 'compare':view('both');$('#fileBar').scrollIntoView({block:'start',behavior:'smooth'});break
    case 'report':report();break
+   case 'saveGrade':case 'loadGrade':case 'deleteGrade':materialAction(button.dataset.review);break
+   case 'compensate':{
+    const k=allowance()
+    if(!k)return notify('请先填写线收缩率。')
+    return confirmChanges(pop,['按原始文件等向补偿，将替换当前缩放。',$('#allowance').textContent,'仅供核对尺寸，尚未考虑流向和局部收缩。'],()=>{
+     cfg.ratios=[k,k,k];$('#lockAxes').checked=true;clearRisks();axes();update();notify('已按原始尺寸更新缩放。')
+    })
+   }
    case 'share':share();break
-   case 'export':saveFile(reader.stl(),info.name.replace(/\.(step|stp|stl)$/i,'')+'-adjusted.stl');break
+   case 'export':saveFile(reader.stl(),info.name.replace(/\.(step|stp|stl|igs|iges)$/i,'')+'-adjusted.stl');break
    case 'restore':
+    $('#shrinkage').value='';allowance()
+    $('#draftAxis').value='';$('#draftAngle').value=2;screenDraft()
     cfg.ratios=[1,1,1];cfg.points={...initial};cfg.layers={gates:true,focus:true,risks:true}
     cfg.view='all';cfg.tool='';selected='both';edited.clear()
     for(const k of fields)$('#'+k).value=k==='mat'?'ABS':''
@@ -283,6 +366,7 @@ export function importedReview({reader,info,local,liveAnswer,checkFields,notify,
  })
  axes();update()
  return {details,destroy(){
+  $('#materialLibrary')?.remove()
   controller.abort();app.classList.remove('hasPart')
   for(const id of blocks){const el=app.querySelector('#'+id);el.hidden=true;el.replaceChildren()}
   $('#viewport').removeAttribute('data-view')

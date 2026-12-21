@@ -6,6 +6,11 @@ import guides from './guides.json'
 import './studio.css'
 import {importedReview} from './imported.js'
 import './imported.css'
+import {revision} from './revision.js'
+import {proposal,confirmChanges,mm} from './changes.js'
+import {fields} from './params.js'
+import './revision.css'
+let endRevision
 const icons={ArrowRight,ArrowUpRight,ArrowLeft,ArrowUp,Box,Layers,CloudUpload,FileText,Printer,Check,ChevronDown,ChevronRight,ScanLine,Menu,X,Expand,Sparkles,Eye,EyeOff,Link2,Plus,Minus,RotateCcw,MousePointer2,Orbit,Download,Info,PanelTop,ClipboardCheck,SlidersHorizontal,View,ShieldCheck,BookOpen,Grid2x2,Play,Move3d,Lightbulb,MessagesSquare}
 const ic=(name,size=19)=>createElement(icons[name],{width:size,height:size,'stroke-width':1.8,'aria-hidden':'true'}).outerHTML
 const $=q=>document.querySelector(q),app=$('#app'), modal=$('#modal')
@@ -15,7 +20,7 @@ const tag=(t,href,cls='')=>`<a class="${cls}" href="${href}">${t}</a>`
 const brand=`<a class="brand" href="#home"><img src="./mark.svg" width="34" height="34" alt="">AI Mold Copilot</a>`
 const route=id=>'#review/'+id
 const guideSteps=[
- ['Box','选择零件','打开一个样例，或在本地导入 STEP、STP 和 STL 文件。'],
+ ['Box','选择零件','打开一个样例，或在本地导入 STEP、STP、IGES 和 STL 文件。'],
  ['ScanLine','标出重点外观面','选择不能有明显接痕的区域，比较两种进胶方案。'],
  ['ClipboardCheck','生成评审单','核对风险位置和待查项，打印或另存为一页 PDF。']
 ]
@@ -47,7 +52,7 @@ function pop(title,html,wide=false){
 }
 function header(kind){
  $('#top').innerHTML=`<div class="wrap bar">${brand}<nav>
- ${tag('产品功能','#features')+tag('使用说明','#guide')+tag('样例展示','#cases')+tag('演示视频','#video')}
+ ${tag('改模核对','#revision')+tag('产品功能','#features')+tag('使用说明','#guide')+tag('样例展示','#cases')+tag('演示视频','#video')}
  </nav><div class="right">${tag(ic('CloudUpload')+'导入模型','#model','btn outline desktop')}
  ${kind==='review'?tag('返回首页','#home','btn deep'):tag('进入工作台 '+ic('ArrowUpRight',17),route('gt'),'btn deep')}
  ${btn('menu',ic('Menu'),'icon mobile','aria-label="菜单"')}</div></div>`
@@ -56,10 +61,11 @@ function home(){
  app.innerHTML=`<section class="hero"><div class="wrap">
  <div class="eyebrow"><span></span>玩具注塑模具设计与仿真助手</div>
  <h1>开模之前，<br>先看清<span>接痕风险</span></h1>
- <p>比较两种进胶方案，让 AI 助手标出需要复核的部位，<br class="desktop">把调整设计的机会留在开模前。</p>
+ <p>比较进胶方案，检查拔模角。改图后，让 AI 助手<br class="desktop">列出要复核的尺寸、图纸和采购项。</p>
  <div class="actions">${tag('体验车壳评审'+ic('ArrowRight'),route('gt'),'btn mint')+tag(ic('Play',17)+'观看演示','#video','btn glass')}</div>
  <div class="caption">GT 跑车外壳 <i></i> 模具与成型件示意</div>
  </div></section>
+ <section class="wrap revEntry"><div><h2>定位槽右移 12 mm，采购单也要改吗？</h2><p>拖动镶件上的槽位，请 Agent 核对图纸版次和零件数量，再由工程师确认。</p></div>${tag('进入改模工作台 '+ic('ArrowRight',17),'#revision','btn deep')}</section>
  <section class="wrap gallery" id="cases"><div class="sectionhead"><div><h2>样例展示</h2><p>选一个零件，查看进胶位置如何影响外观。</p></div>
  ${tag(ic('CloudUpload',18)+'评审自己的模型','#model','textlink')}</div>
  <div class="tiles">${cases.map((p,i)=>`<a class="tile" href="${route(p.id)}"><div class="pic">
@@ -73,7 +79,8 @@ function home(){
  <div id="featurelist">${[['ScanLine','把风险标在零件上','在同一视角下对照方案 A 和 B，点击橙色区域查看可能的熔接痕。'],['Sparkles','让助手解释取舍','选择车门、底沿或两者，查看不同外观要求下的复核建议。'],['FileText','生成可打印的评审单','把进胶条件、风险对比图和工程师备注放在一页，带到试模现场。']].map(([i,h,d])=>`<article>${ic(i,22)}<div><h3>${h}</h3><p>${d}</p></div></article>`).join('')}</div></div>
  <figure><img src="./media/inspection.webp" loading="lazy" alt="质检员检查跑车的车门和底沿"><figcaption>首轮试模 · 外观复核示意</figcaption></figure></div></section>
  <section class="wrap instructions" id="guide"><div class="sectionhead"><h2>三步完成零件评审</h2>${tag('开始评审 '+ic('ArrowRight'),route('gt'),'textlink')}</div>
- <div class="steps">${guide()}</div><details><summary>自选模型可以得到什么结果？${ic('ChevronDown')}</summary><p>导入 STEP、STP 或 STL 后，可以调整三轴尺寸，在模型表面指定两个进胶点和重点检查位，同步比较两套方案，并导出 STL 和评审单。接痕由人工标注，几何距离不能代替物理仿真。</p></details>
+ <div class="steps">${guide()}</div><details><summary>自选模型可以得到什么结果？${ic('ChevronDown')}</summary><p>导入 STEP、STP、IGES 或 STL 后，可以调整三轴尺寸，选择开模方向检查拔模角，标出两个进胶点和重点检查位，并导出 STL 和评审单。接痕由人工标注，几何距离不能代替物理仿真。</p></details>
+ <details><summary>怎么核对一张改模单？${ic('ChevronDown')}</summary><p>进入改模工作台，拖动示例镶件的定位槽，或输入“槽宽改为 16，孔径改为 6.5”。确认后打开 BOM 核对，检查版次、数量和采购建议。也可导入两份工厂 CSV 单独比对。工程师复核后再下载记录。</p></details>
  <details><summary>AI 助手的判断依据是什么？${ic('ChevronDown')}</summary><p>样例讲解由 Qwen4 Max 生成后校订。公开版使用预设讲解和本地指令，本机版支持实时问答。调整模型或工艺条件后，基准风险图失效。实际开模仍需工程师结合求解和试模结果复核。</p></details></section>
  <footer><div class="wrap">${brand}<small>交互演示 · 样例数据仅用于流程说明</small>${tag('返回顶部 '+ic('ArrowUp',16),'#home','textlink')}</div></footer>`
 }
@@ -121,10 +128,10 @@ function review(){
  <div class="follow"><strong>试模时检查</strong><p>${guides[p.id].review}</p><small class="source">Qwen4 Max · 样例讲解（已校订）</small></div>
  <div id="log" aria-live="polite"></div>
  <div class="questions">${[focus==='both'?'只检查'+p.face[0]:'两处都要检查','还缺哪些参数？','怎么验证？'].map((q,n)=>btn('ask'+n,q,'question')).join('')}</div>
- <form id="ask"><input aria-label="向评审助手提问" maxlength="360" placeholder="${local?'向 Qwen4 Max 提问…':'询问这个零件的进胶方案…'}" autocomplete="off"><button aria-label="发送问题">${ic('ArrowUp',18)}</button></form>
+ <form id="ask"><input aria-label="向评审助手提问" maxlength="360" placeholder="试试“壁厚改为 2.35 mm”" autocomplete="off"><button aria-label="发送问题">${ic('ArrowUp',18)}</button></form>
  ${local?'<small class="hint">仅将提问、最近两轮对话与样例条件发给百炼。</small>':''}</aside></div>
  <div class="reviewFoot">${ic('ShieldCheck',16)}<span>非工程计算结果。正式开模前，请工程师核实材料牌号、工艺条件和真实仿真结果。</span>
- ${p.id==='shield'?tag('打开盾牌 STEP 示例','#model/example','textlink'):''}</div>
+ ${p.id==='shield'?tag('打开盾牌 STEP 示例','#model/example','textlink'):tag('核对镶件改版','#revision','textlink')}</div>
  </div>`
  drawHistory()
 }
@@ -136,6 +143,19 @@ function drawHistory(){
 async function ask(q){
  q=q.trim()
  if(!q)return
+ const specs=fields(active.id),defs=Object.fromEntries(Object.entries(specs).map(([k,[name]])=>[k,{aliases:[name,...({size:['主尺寸'],wall:['壁厚'],mold:['模温'],melt:['熔温']}[k]||[])],units:k==='time'?['s','秒']:['mold','melt'].includes(k)?['度','°c']:mm}]))
+ if(active.id==='hood')defs.feature.units=['排']
+ const plan=proposal(q,defs,params())
+ if(plan){
+  const changes=Object.keys(specs).filter(k=>plan[k]!==params()[k])
+  if(!changes.length)return notify('已经是当前设置。')
+  const valid=normalize(active,plan)
+  for(const k of changes){
+   const [name,lo,hi,,step]=specs[k]
+   if(plan[k]!==valid[k])return notify(name+' 范围 '+lo+' 至 '+hi+'，步长 '+step)
+  }
+  return confirmChanges(pop,changes.map(k=>specs[k][0]+'　'+(params()[k]??'未填')+' → '+plan[k]+' '+defs[k].units[0]),()=>applyConfig(valid))
+ }
  const cmd=actionFor(active,q)
  if(cmd?.report){$('#ask input').value='';document.querySelector('[data-act="report"]').click();return}
  if(cmd?.next){location.hash=route(cmd.next);return}
@@ -186,9 +206,10 @@ function model(){
  <div id="recover" class="restoreBanner" hidden></div>
  <div class="reviewGrid"><section class="paper viewer">
  <div class="boardtitle"><div><h2 id="fileTitle">三维视图</h2></div>${btn('select',ic('CloudUpload',17)+'选择文件','textlink')}</div>
- <input id="input" type="file" accept=".stp,.step,.stl" hidden>
+ <input id="input" type="file" accept=".stp,.step,.stl,.igs,.iges" hidden>
+ <label id="qualityLine">曲面细分<select aria-label="曲面细分" id="quality"><option value="auto">标准</option><option value="fine">精细</option><option value="coarse">快速</option></select>选择后导入 STEP / IGES，STL 保留原网格</label>
  <div id="fileBar" hidden></div>
- <div id="viewport"><div id="empty">${ic('Box',46)}<h3>将零件拖到这里</h3><p>STEP、STP 或 STL，单个文件不超过 30 MB</p><p>调整尺寸，在三维表面标注进胶点，生成 A/B 评审单</p><div class="actions">${btn('select','选择模型','btn deep')+tag('试用盾牌模型','#model/example','btn outline')}</div></div></div>
+ <div id="viewport"><div id="empty">${ic('Box',46)}<h3>将零件拖到这里</h3><p>STEP、STP、IGES 或 STL，单个文件不超过 30 MB</p><p>调整尺寸，在三维表面标注进胶点，生成 A/B 评审单</p><div class="actions">${btn('select','选择模型','btn deep')+tag('试用盾牌模型','#model/example','btn outline')}</div></div></div>
  <div class="modelstrip"><span id="dimensions">解析成功后可旋转、缩放和查看尺寸</span><div id="vtools" hidden>${btn('mesh',ic('Grid2x2',16)+'网格','textlink')+btn('reset',ic('RotateCcw',16)+'复位','textlink')}</div></div>
  <div id="pinTray" hidden></div>
  </section>
@@ -239,11 +260,13 @@ async function loadFile(file){
     if(!res.ok)throw Error('无法获取示例模型')
     file=new File([await res.blob()],'机甲盾牌示意.step')
    }
-   if(!/\.(step|stp|stl)$/i.test(file.name))throw Error('请选择 STEP、STP 或 STL 文件')
+   if(!/\.(step|stp|stl|igs|iges)$/i.test(file.name))throw Error('请选择 STEP、STP、IGES、IGS 或 STL 文件')
    if(!file.size||file.size>30*1024**2)throw Error('请选择非空且不超过 30 MB 的文件')
    const {preview}=await import('./viewer.js')
    if(key!==fileKey)return
-   let inst=await preview(vp,file,()=>fileKey===key)
+   const quality=new URLSearchParams(location.hash.split('?')[1]).get('mesh')
+   if(['auto','fine','coarse'].includes(quality))$('#quality').value=quality
+   let inst=await preview(vp,file,()=>fileKey===key,$('#quality').value)
    if(key!==fileKey){inst?.dispose();return}
    reader=inst;$('#vtools').hidden=false;$('#dimensions').textContent=inst.dims
    fileInfo={name:file.name,dims:inst.dims}
@@ -260,9 +283,10 @@ async function loadFile(file){
 }
 function start(){
  const [hash,query]=location.hash.slice(1).split('?'),[key,id,f]=hash.split('/')
+ endRevision?.();endRevision=null
  token++;clearReader();modal.close();$('#print').replaceChildren()
  history=[];note='';layer=gate=true;tab='both'
- const work=['model','review'].includes(key)
+ const work=['model','review','revision'].includes(key)
  document.body.className=work?'work':'home'
  header(key);window.scrollTo(0,0)
  if(key==='review'){
@@ -270,12 +294,14 @@ function start(){
   if(query)preferences.set(active.id,decodeParams(active,query))
   if(changed())window.history.replaceState(null,'',shareRoute())
   review()
+ }else if(key==='revision'){
+  endRevision=revision({app,ic,esc,local,liveAnswer,notify})
  }else if(key==='model'){
   model();if(id==='example')loadFile()
  }else{
   home();if(['cases','guide','features','video'].includes(key))requestAnimationFrame(()=>document.getElementById(key)?.scrollIntoView())
  }
- document.title=(key==='review'?active.name+'评审':key==='model'?'自选零件评审':'注塑开模评审助手')+' · AI Mold Copilot'
+ document.title=(key==='review'?active.name+'评审':key==='model'?'自选零件评审':key==='revision'?'改模工作台':'注塑开模评审助手')+' · AI Mold Copilot'
 }
 function redraw(){let y=scrollY;review();window.scrollTo(0,y)}
 function applyConfig(c){
@@ -289,7 +315,7 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]'),a=b?.dataset.act
  if(!a)return
  if(a==='close'){modal.close();return}
- if(a==='menu')return pop('导航',`<div class="mobilenav">${tag('产品功能','#features')+tag('使用说明','#guide')+tag('样例展示','#cases')+tag('演示视频','#video')+tag('导入模型','#model')+tag('评审工作台',route('gt'))}</div>`)
+ if(a==='menu')return pop('导航',`<div class="mobilenav">${tag('改模核对','#revision')+tag('产品功能','#features')+tag('使用说明','#guide')+tag('样例展示','#cases')+tag('演示视频','#video')+tag('导入模型','#model')+tag('评审工作台',route('gt'))}</div>`)
  if(a==='tune')return studio({modal,p:active,settings:params(),onApply:applyConfig,pop,btn,ic,image})
  if(a==='default')return applyConfig(normalize(active))
  if(a.startsWith('play-')){

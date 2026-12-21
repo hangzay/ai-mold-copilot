@@ -8,7 +8,9 @@
   "scripts": {
     "test": "node tests/check.mjs",
     "dev": "vite --host 127.0.0.1",
-    "build": "vite build"
+    "build": "vite build",
+    "postbuild": "node scripts/standalone.cjs",
+    "test:revision": "node tests/revision.mjs"
   },
   "type": "module",
   "dependencies": {

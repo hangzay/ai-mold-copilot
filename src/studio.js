@@ -3,7 +3,7 @@ import {fields,normalize,materials,moved} from './params.js'
 export function studio({modal,p,settings,onApply,pop,btn,ic,image}){
  let config=normalize(p,settings), model, selected=0, dragging=false, pointer=-1, ab=null
  const $=s=>modal.querySelector(s)
- const range=(key)=>{const [name,min,max,def,step]=fields(p.id)[key];return `<label class="range"><span>${name}<output id="show-${key}">${config[key]} mm</output></span><input type="range" min="${min}" max="${max}" step="${step}" data-field="${key}" value="${config[key]}"></label>`}
+ const range=(key)=>{const [name,min,max,def,step]=fields(p.id)[key];return `<div class="range"><span>${name}<span class="exact"><input type="number" aria-label="${name}数值" data-exact="${key}" min="${min}" max="${max}" step="${step}" value="${config[key]}" required> ${key==='feature'&&p.id==='hood'?'排':'mm'}</span></span><input aria-label="${name}" type="range" min="${min}" max="${max}" step="${step}" data-field="${key}" value="${config[key]}"></div>`}
  const number=(key)=>{const [name,min,max,def,step]=fields(p.id)[key];return `<label>${name} (${key==='time'?'s':'°C'})<input type="number" min="${min}" max="${max}" step="${step}" data-field="${key}" placeholder="待确认" value="${config[key]??''}"></label>`}
  function markup(){
  return `<form id="studio"><div class="studioGrid"><div class="leftStudio">
@@ -17,7 +17,7 @@ export function studio({modal,p,settings,onApply,pop,btn,ic,image}){
  <small id="relative"></small></div><div id="gatePic" class="${p.id}"><img draggable="false" src="${image(p)}" alt="进胶点标注图">
  <button type="button" class="pin pa" data-i="0">A</button><button type="button" class="pin pb" data-i="1">B</button></div></div>
  </div><div class="rightStudio">
- <h3>零件尺寸</h3>${range('size')+range('detail')+range('wall')}
+ <h3>零件尺寸</h3>${range('size')+range('detail')+range('feature')+range('wall')}
  <h3>材料与工艺</h3>
  <div class="proc"><label>材料类别<select data-field="material">${materials.map(m=>`<option ${config.material===m?'selected':''}>${m}</option>`).join('')}</select></label>
  ${number('time')+number('mold')+number('melt')}</div>
@@ -59,12 +59,17 @@ export function studio({modal,p,settings,onApply,pop,btn,ic,image}){
   for(const elem of modal.querySelectorAll('[data-field]')){
    const field=elem.dataset.field
    config[field]=field==='material'?elem.value:elem.value===''?null:Number(elem.value)
-   if(elem.type==='range')$('#show-'+field).textContent=config[field]+' mm'
+   if(elem.type==='range'&&document.activeElement!==$('[data-exact='+field+']'))$('[data-exact='+field+']').value=config[field]
   }
  }
  $('#studio').addEventListener('input',e=>{
+  const exact=e.target.dataset.exact
+  if(exact){
+   if(!e.target.validity.valid)return
+   $('[data-field='+exact+']').value=e.target.value
+  }
   change()
-  if(e.target.type==='range'){
+  if(e.target.type==='range'||exact){
    cancelAnimationFrame(ab)
    ab=requestAnimationFrame(()=>{if(!signal.aborted)model?.build(config)})
   }

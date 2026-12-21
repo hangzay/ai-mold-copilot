@@ -3,12 +3,12 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {STLLoader} from 'three/addons/loaders/STLLoader.js'
 import {STLExporter} from 'three/addons/exporters/STLExporter.js'
 import {surfaceDesk} from './surface.js'
-function step(buffer,live){
+function step(buffer,live,iges,quality){
  return new Promise((resolve,reject)=>{
   const worker=new Worker('./readstep.js')
   const start=Date.now()
   const close=()=>{worker.terminate();clearInterval(timer)}
-  const fail=()=>{close();reject(Error('解析失败，请确认文件为有效的 STEP 实体或尝试简化模型。'))}
+  const fail=()=>{close();reject(Error('解析失败，请检查 STEP 或 IGES 几何，或尝试快速细分。'))}
   const timer=setInterval(()=>{if(!live()||Date.now()-start>75000)fail()},400)
   worker.onerror=fail
   worker.onmessage=({data})=>{
@@ -21,15 +21,15 @@ function step(buffer,live){
      return g
     }))
   }
-  worker.postMessage(buffer,[buffer])
+  worker.postMessage({buffer,iges,quality},[buffer])
  })
 }
-export async function preview(el,file,live){
+export async function preview(el,file,live,quality='auto'){
  const stl=/\.stl$/i.test(file.name),raw=await file.arrayBuffer()
  const digest=crypto.subtle?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)).slice(0,16),n=>n.toString(16).padStart(2,'0')).join(''):''
  if(!live())return
  if(stl&&raw.byteLength>=84&&new DataView(raw).getUint32(80,true)>Math.floor((raw.byteLength-84)/50)&&!new TextDecoder().decode(raw.slice(0,250)).trimStart().startsWith('solid'))throw Error('无法识别 STL 数据')
- const geo=stl?[new STLLoader().parse(raw)]:await step(raw,live)
+ const geo=stl?[new STLLoader().parse(raw)]:await step(raw,live,/\.ige?s$/i.test(file.name),quality)
  if(!live())return
  const group=new T.Group(),scene=new T.Scene()
  const mat=new T.MeshStandardMaterial({color:0x178f9a,metalness:.25,roughness:.46,side:T.DoubleSide,flatShading:true})
@@ -62,8 +62,38 @@ export async function preview(el,file,live){
  el.replaceChildren(renderer.domElement)
  const control=new OrbitControls(camera,renderer.domElement)
  const desk=surfaceDesk({el,renderer,control,camera,scene,root,meshes,dim,center})
- return {...desk,get dims(){return dims()},digest,
-  mesh(){mat.wireframe=!mat.wireframe;desk.render();return mat.wireframe},
+ const draftMat=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide,roughness:.7})
+ const palette=[0x078880,0xf49c23,0x845bbb].map(color=>new T.Color(color)),expanded=[]
+ function draft(axis,deg){
+  if(!axis){
+   meshes.forEach((m,i)=>{m.geometry=geo[i];m.material=mat});desk.render();return ''
+  }
+  if(faces>800000)return '三角面过多，请用快速细分重新导入。'
+  const cut=Math.sin(deg*Math.PI/180),component='XYZ'.indexOf(axis[1]),sign=axis[0]==='-'?-1:1
+  let total=0,low=0
+  const a=new T.Vector3(),b=a.clone(),c=a.clone()
+  meshes.forEach((mesh,i)=>{
+   const g=expanded[i]??=(geo[i].index?geo[i].toNonIndexed():geo[i].clone())
+   const attr=g.getAttribute('position')
+   if(!g.getAttribute('color'))g.setAttribute('color',new T.BufferAttribute(new Float32Array(attr.count*3),3))
+   const colors=g.getAttribute('color')
+   for(let j=0;j<attr.count;j+=3){
+    a.fromBufferAttribute(attr,j).multiply(root.scale)
+    b.fromBufferAttribute(attr,j+1).multiply(root.scale).sub(a)
+    c.fromBufferAttribute(attr,j+2).multiply(root.scale).sub(a)
+    const normal=b.cross(c),area=normal.length()
+    const k=sign*normal.getComponent(component)/area
+    const index=Math.abs(k)<cut?1:k>0?0:2
+    total+=area;if(index===1)low+=area
+    for(let n=j;n<j+3;n++)palette[index].toArray(colors.array,n*3)
+   }
+   colors.needsUpdate=true;mesh.geometry=g;mesh.material=draftMat
+  })
+  desk.render()
+  return '低角度面积占比 '+(100*low/(total||1)).toFixed(1)+'%（按三角面估算）'
+ }
+ return {...desk,get dims(){return dims()},digest,draft,quality,
+  mesh(){draftMat.wireframe=mat.wireframe=!mat.wireframe;desk.render();return mat.wireframe},
   stl(){
    // Preserve the imported coordinate system. Scale around the model centre, not the camera.
    const output=new T.Group()
@@ -72,5 +102,5 @@ export async function preview(el,file,live){
    output.updateMatrixWorld(true)
    return new Blob([new STLExporter().parse(output,{binary:true})],{type:'model/stl'})
   },
-  dispose(){desk.dispose();control.dispose();[...geo,...edges].forEach(g=>g.dispose());edgeMaterial.dispose();mat.dispose();renderer.dispose();renderer.forceContextLoss()}}
+  dispose(){desk.dispose();control.dispose();[...geo,...edges,...expanded].forEach(g=>g.dispose());edgeMaterial.dispose();mat.dispose();draftMat.dispose();renderer.dispose();renderer.forceContextLoss()}}
 }

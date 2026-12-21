@@ -1,5 +1,7 @@
 node_modules/
 dist/
+offline/
+.offline-target
 .env*
 !.env.example
 *.log

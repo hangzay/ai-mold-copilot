@@ -1,0 +1,54 @@
+#revision{font-size:14px;font-variant-numeric:tabular-nums;width:min(94%,1490px);padding:24px 0 42px}
+.rTitle,.rRow,.rTabs,.rActions,.rSeg,.rFoot,.rLegend,.rFields label span,.rFiles,.rAgent h2,#rAsk,.rQty label,.rChecks label{display:flex;align-items:center;gap:10px}
+.rTitle,.rRow,.rQty label{justify-content:space-between}.rTitle h1{font-size:28px;margin-top:4px;display:flex;align-items:center;gap:14px}.rTitle h1 span{font-size:13px;font-weight:600;background:#fff0dd;color:#984500;padding:3px 10px;border-radius:5px}
+.rTitle .signed{color:#006a60;background:#d3f3e9}
+#revision .btn{font-size:14px;min-height:38px;padding:8px 14px;border-radius:8px}
+#revision button:disabled{opacity:.45;cursor:default}
+.rTabs{border-bottom:1px solid #cddde6;margin:12px 0 18px;gap:30px}
+.rTabs button{color:var(--muted);font-size:16px;font-weight:600;border-bottom:3px solid transparent;padding:12px 0}
+.rTabs .on,.rTabs button:hover{color:var(--teal);border-color:var(--teal)}
+.rTabs span,.rLegend span{margin-left:auto;color:#416078}
+.rLayout{display:grid;gap:16px;align-items:start;grid-template-columns:minmax(0,1fr) minmax(266px,22%) minmax(292px,23%)}
+.rLayout .paper{min-width:0;box-shadow:0 2px 6px #10325406;background:white;border-radius:14px;border:1px solid var(--line)}
+.rCanvas{overflow:hidden}.rCanvas .rRow,.rLegend{padding:16px 20px;flex-wrap:wrap}
+.rCanvas .rRow{min-height:67px;border-bottom:1px solid var(--line);font-size:16px}.rSeg{padding:3px;gap:2px;background:#edf3f6;border-radius:8px}
+.rSeg button{font-size:13px;border-radius:6px;padding:5px 10px;color:#516b7d;font-weight:600}
+.rSeg .on{background:white;color:var(--teal);box-shadow:0 1px 3px #0e344022}
+#rStage{width:100%;aspect-ratio:800/552;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 36%,white,#dfeaf3);touch-action:pan-y}
+#rStage svg{width:100%;height:auto;display:block;user-select:none}
+#rStage canvas{display:block}
+.rLegend,.rFoot,.rBox p,.rBox small,.rHint{color:#526b7f;font-size:13px;line-height:1.7}
+.rLegend b{display:flex;align-items:center;gap:7px;font-weight:500}.rLegend b:before{content:"";width:18px;border-top:3px solid #008375}.rLegend b:not(:last-of-type):before{border-top:3px dashed #c26416}
+.rBox{padding:20px}.rBox h2{font-size:18px;font-weight:650}.rBox p{margin:9px 0 12px}.rBox small{font-size:12px;display:block}.rBox label{font-weight:500;color:#335369}
+.rFields,.rNotes,.rChecks,.rQty,.rMainCol,.rPrompts{display:grid;gap:14px;min-width:0}
+.rFields{margin:19px 0;grid-template-columns:1fr 1fr;gap:14px 10px}
+#revision input:not([type=checkbox]),#revision select{min-width:0;width:100%;font:inherit;background:white;color:var(--ink);border:1px solid #ccdae4;padding:8px;border-radius:7px}
+#revision select{padding:4px;width:auto}
+.rFields label{font-size:13px;min-width:0}.rFields label span{gap:0;margin-top:5px;border:1px solid #c8d9e2;border-radius:7px;overflow:hidden}
+#revision .rFields input[type=number]{text-align:center;border:0;font-size:15px;font-weight:600;padding:7px 0;appearance:textfield;-moz-appearance:textfield}.rFields input::-webkit-inner-spin-button,.rFields input::-webkit-outer-spin-button{appearance:none}
+.rFields button{padding:6px;min-width:25px;font-size:17px;font-weight:600;background:#f5f9fb;color:var(--teal)}
+.rFields button:hover,.rPrompts button:hover{background:#daf6ee}
+.rActions,.rFoot,.rFiles{flex-wrap:wrap}.rBox .rActions{margin:16px 0 0}
+#revision .rControl .btn{font-size:13px;padding:6px 9px;flex:1}
+.rHint,.rSummary{background:#f0f6fa;border-radius:7px;padding:10px 12px;margin:14px 0;color:#41586d}
+.rBox .error,.rDiff{color:#ae480b;background:#ffefdd}
+.rAgent h2 svg{color:#029783}
+.rAnswer{padding:14px 15px;margin-bottom:14px;background:#ebf8f5;border-left:3px solid #019687;color:#134d4d;line-height:1.75;white-space:pre-line;overflow-wrap:anywhere}
+.rPrompts{gap:6px}.rPrompts button{justify-content:flex-start;text-align:left;color:#26465c;font-size:13px;padding:8px 10px;border:1px solid var(--line);border-radius:7px}
+#rAsk{position:relative;margin:16px 0 10px}
+#revision #rText{padding:11px 44px 11px 11px}#rAsk button{position:absolute;right:6px;top:6px;background:var(--teal);border-radius:6px;color:white;width:32px;height:32px}
+.rAgent .textlink{margin:4px 0 8px}.rFoot{margin:22px 0}.rFoot a{color:var(--teal);font-weight:600}
+.rScroll{overflow:auto;max-height:510px}.rScroll table{border-collapse:collapse;text-align:left;width:100%;white-space:nowrap;font-size:14px}
+.rScroll th,.rScroll td{padding:14px 10px;border-bottom:1px solid var(--line)}
+.rScroll th{background:#f2f6f9;color:#446377;position:sticky;top:0;z-index:1}
+.rFiles label{flex:1;min-width:175px}#revision .rFiles input[type=file]{display:block;font-size:12px;margin-top:5px}
+#csvOut:not(:empty){margin-top:16px}#csvOut button{margin-top:12px}
+.rQty label{border-top:1px solid var(--line);padding-top:14px}
+#revision .rQty input[type=number]{width:68px}
+.rChecks,.rNotes{margin:17px 0}.rChecks input{width:16px;height:16px;accent-color:var(--teal)}.rNotes input{margin-top:6px}
+.reviewIntent{padding:24px}.reviewIntent p{margin:12px 0;color:var(--teal);font-weight:600}.reviewIntent .actions{margin:18px 0 0}
+.revEntry{display:flex;align-items:center;gap:24px;justify-content:space-between;margin-top:30px;margin-bottom:8px;padding:22px 28px;border-left:4px solid #00a78e;background:#edf8f6;border-radius:8px}
+.revEntry h2{font-size:21px}.revEntry p{font-size:15px;color:#3e5d6a;margin-top:5px}
+@media(min-width:1101px) and (max-width:1310px){.bar{gap:16px}.bar nav{gap:14px}.bar .right{gap:7px}.bar nav a{font-size:14px}.bar .btn{padding:8px 12px}.bar.wrap{width:94%}}
+@media(max-width:1240px){.rLayout{grid-template-columns:minmax(0,1fr) 290px}.rAgent{grid-column:1/-1}.rPrompts{display:flex;flex-wrap:wrap}.rSeg button{padding:4px 7px}}
+@media(max-width:850px){.rLayout{grid-template-columns:100%}.rTabs span{display:none}.rTitle,.revEntry{align-items:start;flex-direction:column;gap:12px}.rTabs{gap:18px}.rTabs button{font-size:14px}.rLayout .rAgent{grid-row:2}.rLayout.part .rAgent{grid-row:3}.rControl .rFields{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.rLegend{padding:12px;font-size:12px}.rLegend span{display:none}.rTitle h1{font-size:24px}.rBox{padding:15px}.rCanvas .rRow{padding:12px 14px}.rSeg button{padding:5px 9px}#revision .btn{padding:7px 10px;font-size:13px}.revEntry{padding:18px}.rFoot{align-items:start}}
