@@ -93,7 +93,7 @@ export async function operation(fn){
   const start=cut?-depth:-overlap
   const quat=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,1),n)
   const box=type==='pocket'||type==='rib'
-  const base=box?use(lib.cube([a.d,a.w,h],true)):use(lib.cylinder(h,a.d/2,a.d/2,64,true))
+  const base=box?use(lib.cube([a.d,a.w,h],true)):use(lib.cylinder(h,a.d/2,a.d/2,128,true))
   const mat=new T.Matrix4().makeRotationFromQuaternion(quat).setPosition(v.addScaledVector(n,start+h/2))
   return use(base.transform(mat.elements))
  }
@@ -101,15 +101,29 @@ export async function operation(fn){
  catch(e){if(/[\u3400-\u9fff]/.test(e.message))throw e;throw Error('该零件的网格未封闭或面方向不一致。请修复后再进行实体操作。')}
  finally{for(const obj of pool.reverse())obj.delete()}
 }
+// Parallel planes are in the parent's local frame. Only commit the finished batch.
 export function split(p,axis,k){
+ const cuts=Array.isArray(k)?k:[k]
+ if(![0,1,2].includes(axis)||!cuts.length||cuts.some((n,i)=>!Number.isFinite(n)||n<=0||n>=100||(i&&n<=cuts[i-1])))throw Error('切面位置无效。')
  return operation(({use,load,extract})=>{
   const obj=load(p.g),normal=[0,0,0];normal[axis]=1
-  const offset=p.g.box.min.getComponent(axis)+k*dims(p.g)[axis]/100
-  const halves=obj.splitByPlane(normal,offset).map(use)
-  if(halves.some(x=>x.isEmpty()||Math.abs(x.volume())<1e-7))throw Error('切面没有分出两个实体。')
-  return halves.map((x,i)=>{
+  const offsets=cuts.map(n=>p.g.box.min.getComponent(axis)+n*dims(p.g)[axis]/100)
+  const slices=[]
+  let rest=obj
+  for(const offset of offsets){
+   const [plus,minus]=rest.splitByPlane(normal,offset).map(use)
+   slices.push(minus);rest=plus
+  }
+  slices.push(rest)
+  const total=obj.volume()
+  if(slices.some(x=>x.isEmpty()||x.volume()<1e-7)||Math.abs(slices.reduce((v,x)=>v+x.volume(),0)-total)>Math.max(1e-6,Math.abs(total)*.0001))throw Error('当前切面未得到有效分件。请调整方向或位置。')
+  return slices.map((x,i)=>{
    const g=extract(x),pivot=center(g),move=V(pivot).applyMatrix4(matrix(p)).sub(V(pivot)).toArray()
-   return {...part(g,p.name+(i?' · 负侧':' · 正侧'),i?'#51769b':p.color),angles:p.angles,move,gates:p.gates.filter(a=>Number(a.at[axis]<offset)===i),edits:[...p.edits,'分割 '+'XYZ'[axis]+' '+k+'%']}
+   const code=p.code+'.'+(i+1)
+   const color=['#098980','#4376bc','#d77d32','#805aaf'][i%4]
+   const name=(p.rootName||p.name)+' · '+code
+   const spread=V(p.spread||[0,0,0]).addScaledVector(V(normal).transformDirection(matrix(p)),(i-(slices.length-1)/2)*p.g.box.min.distanceTo(p.g.box.max)*.35)
+   return {...part(g,name,color),spread:spread.toArray(),code,rootName:p.rootName||p.name,angles:p.angles,move,gates:p.gates.filter(a=>offsets.filter(d=>a.at[axis]>=d).length===i),edits:[...p.edits,'分割 '+'XYZ'[axis]+' '+cuts.join(' / ')+'%']}
   })
  })
 }

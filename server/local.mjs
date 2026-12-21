@@ -16,6 +16,19 @@ const timestamps=[]
 const text=v=>typeof v==='string'?v.trim().slice(0,300):''
 const safeQuestion=v=>typeof v==='string'&&v.trim()&&v.length<=480&&!/sk-[\w.-]{15,}/i.test(v)
 function context(body){
+ if(body.id==='split'){
+  const {size,count,options}=body.info||{}
+  const numbers=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(x=>Number.isFinite(x)&&x>=0)
+  if(!numbers(size,3)||![2,3,4].includes(count)||!Array.isArray(options)||options.length<1||options.length>9)return null
+  const list=[]
+  for(const [i,opt] of options.entries()){
+   const {axis,id,cuts,areas,loops,share,extra=0}=opt||{}
+   if(!Number.isSafeInteger(extra)||extra<0)return null
+   if(id!==i||![0,1,2].includes(axis)||!numbers(cuts,count-1)||!numbers(areas,count-1)||!numbers(loops,count-1)||!numbers(share,count))return null
+   list.push({code:'XYZ'[axis]+id,方向:'XYZ'[axis],位置百分比:cuts,截面积估计:areas,轮廓条数:loops,各段体积占比估计:share,额外碎块:extra})
+  }
+  return {三轴尺寸毫米:size,目标件数:count,候选:list}
+ }
  if(body.id==='assembly'){
   const {size,gates,ops}=body.info||{}
   if(!Array.isArray(size)||size.length!==3||!size.every(Number.isFinite)||!Array.isArray(gates)||gates.length>12||!gates.every(g=>Array.isArray(g)&&g.length===2&&g.every(Number.isFinite))||!Number.isInteger(ops))return null
@@ -51,7 +64,15 @@ async function assistant(req,res,reply){
  try{
   const turns=(Array.isArray(data.turns)?data.turns:[]).slice(-2).filter(a=>Array.isArray(a)&&safeQuestion(a[0])&&safeQuestion(a[1]))
   const messages=[{role:'system',content:system+'\n'+JSON.stringify(ctx)},...turns.flatMap(a=>[{role:'user',content:a[0]},{role:'assistant',content:a[1]}]),{role:'user',content:data.question}]
-  const answer=await complete(auth,messages,{signal:controller.signal})
+  let answer
+  if(data.id==='split'){
+   const instruction='你是机械零件展示分割助手。仅在给定候选中挑一组平行切面。优先选择无额外碎块的方案，少切穿孔槽和复杂轮廓，兼顾沿长轴、体积均衡与切面面积。仅输出一个JSON对象，唯一字段code必须逐字复制候选的code，含轴字母和数字。可选编号为 '+ctx.候选.map(x=>x.code).join('、')
+   const raw=await complete(auth,[{role:'system',content:instruction},{role:'user',content:JSON.stringify(ctx)}],{signal:controller.signal,json:true,limit:260})
+   const {code}=JSON.parse(raw)
+   const id=ctx.候选.findIndex(x=>x.code===code)
+   if(id===-1)return reply(502,{})
+   answer=JSON.stringify({id})
+  }else answer=await complete(auth,messages,{signal:controller.signal})
   reply(200,{model,answer})
  }finally{clearTimeout(timer);active--}
 }

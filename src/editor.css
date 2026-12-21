@@ -1,3 +1,4 @@
+@import './split.css';
 .cadMode{background:#eaf0f5}
 .aHeader,.aHeader .aButtons,.aNav,.aRow,.aOp,.aTopbar,.aTopbar>div,.aTopbar label,.aTreeFoot,.aNode,.aMeasure,.aChoice,.aTabs,.aCurrent,.aBranch .aRow,#aAssistant h2,.aPrompts,.aChips,.aView,.aDialog .aSample,#aResult>div{display:flex;align-items:center;gap:10px}
 .aHeader{height:64px;padding:0 24px;background:white;border-bottom:1px solid #dce6eb;justify-content:space-between;color:#122d40}

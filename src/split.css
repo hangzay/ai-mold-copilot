@@ -1,0 +1,22 @@
+#assembly #aStage{background:radial-gradient(ellipse at 48% 38%,#fff 0%,#f1f6fa 50%,#d9e5ed 105%)}
+#assembly #aStage:before{opacity:.46}
+#assembly .aTopbar>div{flex-wrap:wrap}
+#assembly .aTopbar button{white-space:nowrap}
+#assembly .aTopbar button.chosen{color:#006a60;background:#ddf5ef}
+#assembly .aTopbar button[disabled]{opacity:.48}
+#assembly .aNode code{flex:none;font:600 12px/1.3 Consolas,monospace;color:#3d6477}
+#assembly .aSource{display:flex;align-items:center;justify-content:space-between}
+#assembly .aSource button[aria-pressed=true]{color:white;background:var(--teal);border-radius:5px;padding:4px 8px}
+#assembly .aStart{gap:6px;margin:8px -5px 0;flex-wrap:wrap}
+#assembly .aStart button{font-size:12px;padding:7px 4px;white-space:nowrap}
+#assembly .aMethods button{font-size:13px;padding:9px 4px}
+#assembly .aPlan{display:grid;gap:8px;background:#f1f9f8;border:1px solid #cce9e5;border-radius:8px;color:#0c4749;padding:13px;line-height:1.6}
+#assembly .aPlan strong{font-size:16px;color:#00766c}
+#assembly .aPlan p{color:#365667;font-size:13px}
+#assembly .aReadOnly #aMini span,#assembly .aReadOnly .aTabs,#assembly [hidden]{display:none!important}
+#assembly .aTag{position:absolute;pointer-events:auto;font:600 12px/1.25 Consolas,monospace;transform:translate(-50%,-50%);padding:5px 9px;color:#193950;background:#fff;border-radius:5px;border:1px solid #cfdae2;border-left:4px solid var(--piece);box-shadow:0 2px 6px #19395012;z-index:2;max-width:120px;white-space:nowrap;overflow:hidden}
+#assembly .aTag.picked,#assembly .aTag:hover{color:white;background:#143747;border-color:#143747;border-left-color:var(--piece)}
+#assembly .aLeader{position:absolute;transform-origin:left center;height:1px;background:var(--piece);opacity:.85}
+#assembly .aLeader:before{content:'';position:absolute;background:var(--piece);border:2px solid #fff;border-radius:50%;width:6px;height:6px;left:-5px;top:-5px;box-shadow:0 1px 4px #123b4b4a}
+@media(max-width:1250px){#assembly .aTopbar button{font-size:12px;padding:6px 5px}#assembly .aTopbar{flex-wrap:wrap}#assembly .aStart button svg{display:none}}
+@media(max-width:700px){#assembly .aStart{gap:3px}#assembly .aStart button{font-size:11px;padding:4px 2px}#assembly .aTopbar button{font-size:12px}#assembly .aTopbar button svg{display:none}#assembly .aTree{grid-template-columns:46% 54%}#assembly .aNodes{height:144px}#assembly .aTag{font-size:11px;padding:4px}#assembly .aNode>button:first-child{gap:4px}#assembly .aNode code{font-size:11px}#assembly .aNode{padding:0 2px}#assembly .aNode i{width:7px;height:9px}#assembly .aNode>button:first-child span{font-size:11px}#assembly .aBlock{padding:9px}#assembly .aSource button{font-size:12px}#assembly #aPosition small{max-height:36px;overflow:hidden}}

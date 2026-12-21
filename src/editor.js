@@ -7,8 +7,10 @@ import {importParts,resizePart,dims,center,bounds,modify,split,withGates,V,expor
 import {proposal,mm} from './changes.js'
 import {Vector3} from 'three'
 import {onSurface} from './solid.js'
+import {recommend} from './section-plan.js'
 const models=new Map()
-let last='gt',lastQuality='auto'
+let last='gt',lastQuality='fine'
+const identify=parts=>parts.map((p,i)=>({...p,code:'P'+String(i+1).padStart(2,'0')}))
 const fmt=values=>values.map(round).join(' × ')
 const title=p=>p.id==='gt'?'GT 跑车':p.name
 const ABC='XYZ'
@@ -27,6 +29,7 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
  let key=['resume','open'].includes(route)?last:route||'gt',s,history=[],future=[],dead=false,busy=false,engine,detail,version=0,task=null,selectedFace=null
  let tab='part',solo=false,wire=false,heat=false,residue=true,explode=0,before=false,pick='',gate=0,scaleAll=false,axis=0,k=50,ft='boss',feature={d:4,h:1.5,w:5},increment=.1,filter='',hint='',gateDefault={d:3,h:1.2}
  const part=()=>s.parts[s.sel]
+ let method='manual',count=2,advice=null,labels=false
  const totalGates=()=>s.parts.reduce((n,p)=>n+p.gates.length,0)
  const current=()=>part().gates[gate]
  const ctl=new AbortController(),listen=(el,type,fn)=>el.addEventListener(type,fn,{signal:ctl.signal})
@@ -43,7 +46,7 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
     <div class="aTreeFoot">${B('unhide',ic('Eye',15)+'全部显示')+B('split',ic('Layers',15)+'分割零件')}</div>
    </aside>
    <section class="aMid">
-   <div class="aTopbar"><div>${I('undo','RotateCcw','撤销 Ctrl+Z')+B('redo',ic('RotateCcw',17),'aIcon aMirror','title="重做 Ctrl+Y" aria-label="重做"')}<i></i>${B('solo',ic('Box',16)+'隔离')+B('before',ic('Layers',16)+'原形')+B('wire',ic('Grid2x2',16)+'网格')}</div><label>分解<input type="range" id="aExplode" min="0" max="100" value="0" aria-label="分解视图"></label></div>
+   <div class="aTopbar"><div>${B('undo',ic('RotateCcw',16)+'撤销','','title="撤销 Ctrl+Z"')+B('redo',ic('RotateCcw',16)+'重做','aMirror','title="重做 Ctrl+Y"')}<i></i>${B('solo',ic('Box',16)+'隔离')+B('before',ic('Layers',16)+'原件')+B('labels','编号')+B('wire',ic('Grid2x2',16)+'网格')}</div><label>分解<input type="range" id="aExplode" min="0" max="100" value="0" aria-label="分解视图"></label></div>
    <div id="aStage">${viewMark}<div id="aPosition"><strong></strong><small></small></div>
     <div class="aView">${B('iso','等轴')+B('face','正视')+B('top','俯视')+B('side','侧视')}</div>
     <div class="aZoom">${I('in','Plus','放大')+I('out','Minus','缩小')+I('fit','Expand','适应窗口')}</div>
@@ -67,11 +70,12 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
  }
  function open(){
   dialog('导入模型',`<div class="aDrop">${ic('CloudUpload',30)}<strong>选择文件或将模型拖到工作台</strong><small>STEP / STP / IGES / IGS / STL　·　最大 30 MB</small>
-   <label>曲面细分 <select id="aQuality">${[['auto','标准'],['fine','精细'],['coarse','快速']].map(([v,t])=>`<option value="${v}" ${v===lastQuality?'selected':''}>${t}</option>`).join('')}</select></label>
-   ${B('browse','选择本机文件','btn deep')}</div>
+   <label>曲面细分 <select id="aQuality">${[['ultra','展示级'],['fine','精细'],['auto','标准'],['coarse','快速']].map(([v,t])=>`<option value="${v}" ${v===lastQuality?'selected':''}>${t}</option>`).join('')}</select></label>
+   <div class="aOp">${B('browse','选择本机文件','btn deep')+B('example','试用 STEP 样件','btn outline')}</div></div>
    <p>模型在浏览器内处理。STL 按毫米读取。重新导入会替换当前外部模型，请先导出需保留的修改。</p>
    <div class="aSample">${cases.map(c=>B('choose:'+c.id,`<img alt="" src="${image(c)}">${title(c)}`)).join('')}</div>`,act=>{
    if(act==='browse'){lastQuality=modal.querySelector('#aQuality').value;$('#aFile').click()}
+   else if(act==='example'){modal.close();exampleFile().then(file=>load(file,true))}
    else if(act.startsWith('choose:')){modal.close();selectModel(act.split(':')[1])}
   })
   panel().querySelector('select').onchange=e=>lastQuality=e.target.value
@@ -102,10 +106,15 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
   finally{busy=false;if(!dead){$('.aLoading').hidden=true;if(!s)$('#aTip').textContent='加载未完成，可重新导入模型。'}}
  }
  function resetUI(){
-  tab='part';pick='';gate=0;selectedFace=null;before=heat=solo=wire=false;explode=0;$('#aExplode').value=0;filter='';$('#aFilter').value='';scaleAll=false;task=null;answer('')
+  tab='part';pick='';gate=0;selectedFace=null;before=heat=solo=wire=false;explode=s?.spread||0;$('#aExplode').value=explode;filter='';$('#aFilter').value='';scaleAll=false;task=null;answer('')
+  method='manual';advice=null;labels=!!s?.splitCount
  }
  function remember(){models.set(key,{s,history,future});last=key}
  function install(id,state,undo=[],redo=[]){
+  if(!state.original){
+   const parts=identify(state.parts)
+   state={...state,parts,original:parts}
+  }
   key=id;s=state;history=undo;future=redo;version++;resetUI();remember()
   $('#aModel').innerHTML=cases.map(c=>`<option value="${c.id}">${title(c)}</option>`).join('')+(models.has('file')?`<option value="file">${esc(models.get('file').s.name)}</option>`:'')
   $('#aModel').value=id
@@ -125,15 +134,15 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
    if(!dead)window.history.replaceState(null,'',id==='file'?'#edit/resume':'#edit/'+id)
   })
  }
- async function load(file){
+ async function load(file,demo=false){
   if(busy||!file)return
   modal.close()
   await run('解析实体与零件…',async()=>{
    const parts=await importParts(file,lastQuality,()=>!dead)
    if(!dead){
     const sel=parts.reduce((best,p,i)=>Math.hypot(...dims(p.g))>Math.hypot(...dims(parts[best].g))?i:best,0)
-    install('file',{parts,sel,name:file.name,source:file.name.split('.').pop().toUpperCase(),quality:lastQuality})
-    window.history.replaceState(null,'','#edit/resume');notify('已导入 '+parts.length+' 个零件。')
+    install('file',{parts,sel,name:file.name,file,demo,source:file.name.split('.').pop().toUpperCase(),quality:lastQuality})
+    window.history.replaceState(null,'','#edit/resume');notify('已识别 '+parts.length+' 件，选中零件可自动拆分或手动分割。')
    }
   })
  }
@@ -144,25 +153,26 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
  }
  function commit(next,refit=false){
   if(next===s)return
-  history=[...history.slice(-24),s];future=[];s=next;version++;task=null;answer('');selectedFace=null;remember();refresh(refit)
+  history.push(s);future=[];s=next;version++;task=null;advice=null;answer('');selectedFace=null;remember();refresh(refit)
  }
  const replaced=(p,i=s.sel)=>({...s,sel:i,parts:s.parts.map((v,j)=>j===i?p:v)})
  function undo(back){
   const from=back?history:future,to=back?future:history
   if(!from.length)return
-  to.push(s);s=from.pop();resetUI();version++;remember();refresh(true)
+  to.push(s);s=from.pop();resetUI();version++;remember();refresh('keep')
+  $('.aNode.selected')?.scrollIntoView({block:'nearest'})
  }
  function select(i){
   if(!s.parts[i])return
-  s=replaced({...s.parts[i],hidden:false},i);version++;gate=0;selectedFace=null;pick='';task=null;answer('');remember();refresh(solo)
+  before=false;advice=null;s=replaced({...s.parts[i],hidden:false},i);version++;gate=0;selectedFace=null;pick='';task=null;answer('');remember();refresh(solo)
  }
  function tree(){
   const dst=$('.aNodes'),y=dst.scrollTop
   $('#aTotal').textContent=s.parts.length+' 件'
   $('.aCount').textContent=reference()+'　/　'+totalGates()+' 个浇口'
-  dst.innerHTML=s.parts.map((p,i)=>!p.name.toLowerCase().includes(filter.toLowerCase())?'':`<div class="aNode ${i===s.sel?'selected':''} ${p.hidden?'isHidden':''}">${B('part:'+i,`<i style="background:${p.color}"></i><span>${esc(p.name)}</span>${p.gates.length?'<b>G'+p.gates.length+'</b>':''}${p.edits.length||p.g!==p.base||[...p.angles,...p.move].some(Boolean)?'<em></em>':''}`,'','title="'+esc(p.name)+'"')+I('eye:'+i,p.hidden?'EyeOff':'Eye',p.hidden?'显示':'隐藏')}</div>`).join('')||'<small>无匹配零件</small>'
+  dst.innerHTML=s.parts.map((p,i)=>!(p.code+' '+p.name).toLowerCase().includes(filter.toLowerCase())?'':`<div class="aNode ${!before&&i===s.sel?'selected':''} ${p.hidden?'isHidden':''}">${B('part:'+i,`<i style="background:${p.color}"></i>${s.source||s.splitCount?'<code>'+p.code+'</code>':''}<span>${esc(p.rootName||p.name)}</span>${p.gates.length?'<b>G'+p.gates.length+'</b>':''}${p.edits.length||p.g!==p.base||[...p.angles,...p.move].some(Boolean)?'<em></em>':''}`,'','title="'+esc(p.name)+'"')+I('eye:'+i,p.hidden?'EyeOff':'Eye',p.hidden?'显示':'隐藏')}</div>`).join('')||'<small>无匹配零件</small>'
   dst.scrollTop=y
-  $('#aMaster').innerHTML=s.spec?B('master',ic('SlidersHorizontal',14)+'模型参数','textlink'):'<small>原始文件保留在本机</small>'
+  $('#aMaster').innerHTML=s.spec?B('master',ic('SlidersHorizontal',14)+'模型参数','textlink'):`<div class="aSource">${B('original',ic('Box',15)+'原始模型','textlink',before?'aria-pressed="true"':'')}${I('sourceSave','Download','下载原文件')}</div><div class="aOp aStart">${B('auto',ic('Sparkles',14)+'自动拆分','btn deep')+B('manual','手动分割','btn outline')}</div>`
  }
  function number(name,value,key,lo=.01,hi=100000,step=increment){
   return `<label>${name}<input type="number" data-n="${key}" min="${lo}" max="${hi}" step="${step}" value="${round(value)}" aria-label="${name}"></label>`
@@ -173,7 +183,7 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
    ${xyz('size',dims(p.g),.01,100000,'mm')}<h3>位置偏移</h3>${xyz('move',p.move,-100000,100000,'mm')}
    <h3>旋转</h3>${xyz('angle',p.angles,-360,360,'°')}
    <div class="aRow"><label>微调步长 <select id="aIncrement">${[.01,.1,1,5].map(v=>`<option ${increment===v?'selected':''}>${v}</option>`).join('')}</select></label>${B('restore','重置零件','textlink')}</div>
-   <div class="aOp">${B('split',ic('Layers',15)+'按平面分割','btn outline')+B('addGate',ic('Plus',15)+'添加浇口','btn deep')}</div>`
+   <div class="aOp">${B('split',ic('Layers',15)+'分割零件','btn outline')+B('addGate',ic('Plus',15)+'添加浇口','btn deep')}</div>`
  }
  function gateForm(p){
   const a=current()||gateDefault
@@ -186,11 +196,25 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
   <p>残留高度用于对比修剪前后的外观。色图按最近浇口沿三角网格边估算距离，灰色区域不连通。未计算注塑流动。</p>
   ${current()?B('measureGates','核算残留体积','btn outline aWide'):''}`
  }
- function featureForm(){
-  if(tab==='split')return `<h3>切面法向</h3><div class="aChoice">${[0,1,2].map(i=>item('axis:'+i,ABC[i],axis===i)).join('')}</div>
+ function splitForm(){
+  const tabs=`<div class="aChoice aMethods">${item('auto','自动拆分',method==='auto')+item('manual','手动分割',method==='manual')}</div>`
+  if(method==='auto'){
+   const a=advice
+   return tabs+`<div class="aRow"><h3>目标件数</h3><div class="aChoice">${[2,3,4].map(n=>item('count:'+n,n+' 件',n===count)).join('')}</div></div>
+    ${a?`<div class="aPlan"><h3>${esc(a.source)} 推荐</h3><strong>${ABC[a.plan.axis]} 轴　${a.plan.cuts.map(v=>v+'%').join(' / ')}</strong><p>${esc(a.reason)}</p>
+    <small>预览切面　${part().code} → ${a.plan.cuts.length+1} 件</small></div>
+    ${B('slice','确认拆分为 '+count+' 件','btn deep aWide')}${B('manual','转为手动微调首个切面','textlink')}`:
+    B('recommend',ic('Sparkles',16)+(local?'Qwen4 Max 推荐切面':'自动推荐切面'),'btn deep aWide')+
+    '<p>'+(local?'仅发送尺寸、截面和体积占比摘要。原文件留在浏览器。':s.demo&&!history.length?'样件可使用 Qwen4 Max 预选的切面。其他文件在浏览器内分析。':'当前在浏览器内按截面几何推荐。本机服务可调用 Qwen4 Max。')+'</p>'}
+    <p>仅拆分当前封闭实体，其他零件保持不变。</p>`
+  }
+  return tabs+`<h3>切面法向</h3><div class="aChoice">${[0,1,2].map(i=>item('axis:'+i,ABC[i],axis===i)).join('')}</div>
   <label>沿局部轴的位置 (%)<input type="range" id="aSection" min="1" max="99" step=".1" value="${k}"></label>
-  ${number('切面位置 %',k,'percent',1,99,.1)}<p>用平面切开封闭实体。两侧成为独立零件，保持当前装配位置。</p>
+  <div class="aPair">${number('切面位置 %',k,'percent',1,99,.01)+number('距起点 mm',dims(part().g)[axis]*k/100,'station',0,dims(part().g)[axis],.01)}</div>
   ${B('slice','确认分割','btn deep aWide')}`
+ }
+ function featureForm(){
+  if(tab==='split')return splitForm()
   return `<h3>局部特征</h3><div class="aChips">${Object.entries(types).map(([v,t])=>item('ft:'+v,t,v===ft)).join('')}</div>
   <div class="aPair">${number(['pocket','rib'].includes(ft)?'长度 mm':'直径 mm',feature.d,'fd')+number(['hole','pocket'].includes(ft)?'深度 mm':'高度 mm',feature.h,'fh')+(['rib','pocket'].includes(ft)?number('宽度 mm',feature.w,'fw'):'')}</div>
   ${selectedFace?'<h3>局部坐标 · 吸附最近表面</h3>'+xyz('point',selectedFace.at,-100000,100000,'mm'):'<p>在已选零件表面取点，按该处面法向生成特征。</p>'}
@@ -200,28 +224,42 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
 
  function props(){
   const p=part()
+  $('.aProps').classList.toggle('aReadOnly',before)
+  $('#aAssistant').hidden=before
+  if(before){
+   $('.aCurrent').innerHTML='<h2>原始模型</h2><small>只读</small>'
+   $('.aTabs').innerHTML=''
+   $('#aForm').innerHTML=`<h3>原始装配　${s.original.length} 件</h3><p>当前版本有 ${s.parts.length} 件，已分割 ${s.splitCount||0} 次。原始模型保留导入时的形状与位置。</p>${B('before','返回当前版本','btn deep aWide')+(s.file?B('sourceSave','下载原文件','btn outline aWide'):'')+B('resetAll','恢复到原始模型','textlink',history.length?'':'disabled')}`
+   return
+  }
   if(!current())gate=0
-  $('.aCurrent').innerHTML=`<h2>${esc(p.name)}</h2><small>零件 ${s.sel+1} / ${s.parts.length}</small>`
+  $('.aCurrent').innerHTML=`<h2 title="${esc(p.name)}">${esc(p.rootName||p.name)}</h2><small>${p.code}　${s.sel+1} / ${s.parts.length}</small>`
   $('.aTabs').innerHTML=[['part','变换'],['feature','特征'],['gate','浇口'],['split','分割']].map(([v,t])=>item('tab:'+v,t,v===tab)).join('')
   $('#aForm').innerHTML=(tab==='part'?partForm(p):tab==='gate'?gateForm(p):featureForm())+(p.edits.length?`<div class="aHistory"><h3>已应用</h3>${p.edits.map(x=>'<small>'+esc(x)+'</small>').join('')}</div>`:'')
   $('.aPrompts').innerHTML=[tab==='gate'&&current()?'直径改为 2.5 mm':'X 增加 1 mm',tab==='split'?'沿 Y 轴分割':'上移 2 mm','查看浇口'].map(t=>B('intent',t)).join('')+(local?B('consult','Qwen4 Max 复核','', 'title="发送当前零件尺寸、操作次数和浇口尺寸"'):guides[key]?B('checks','试模检查项'):'')
   $('#aAsk input').placeholder='例如「'+p.name+'上移 2 mm」'
  }
  function paint(fit=false,preview=s){
+  if(before)preview={...s,sel:0,parts:s.original}
   const p=preview.parts[preview.sel]
-  const o={solo,wire,before,heat,residue,explode,pick,gate,plane:tab==='split'?{axis,k}:null,probe:tab==='feature'&&selectedFace?{...feature,...selectedFace,type:ft}:null}
+  const plane=tab!=='split'||before?null:method==='manual'?{axis,cuts:[k]}:advice?.plan
+  const o={solo:solo&&!before,wire,labels:labels&&!before&&!pick&&!heat,before,heat:heat&&!before,residue,explode:before?0:explode,pick:before?'':pick,gate,plane,probe:!before&&tab==='feature'&&selectedFace?{...feature,...selectedFace,type:ft}:null}
   try{engine.render(preview,o)}catch(e){heat=false;notify(e.message);engine.render(preview,{...o,heat:false})}
   if(fit)engine.fit(fit===true?'iso':fit)
-  detail?.render({parts:[p],sel:0},{...o,explode:0,before:false,heat:false,pick:false})
+  detail?.render({parts:before?s.original:[p],sel:0},{...o,labels:false,explode:0,heat:false,pick:false})
   detail?.fit('iso')
   const span=bounds(preview.parts).getSize(new Vector3()).toArray()
-  $('.aMeasure').innerHTML=`<span>整机　<b>${fmt(span)}</b> mm</span><span>选中　<b>${fmt(dims(p.g))}</b> mm</span>`
+  $('.aMeasure').innerHTML=`<span>${before?'原件':'整机'}　<b>${fmt(span)}</b> mm</span><span>${before?'原始装配 '+s.original.length+' 件':'选中　<b>'+fmt(dims(p.g))+'</b> mm'}</span>`
   $('#aPosition strong').textContent=preview.name
-  $('#aPosition small').textContent=(solo?'隔离视图':explode?'分解视图':'装配视图')+'　/　'+(preview.sel+1)+' · '+p.name
+  $('#aPosition small').textContent=before?'原始模型　/　只读':(solo?'隔离视图':explode?'分解视图':'装配视图')+'　/　'+p.code+' · '+(p.rootName||p.name)
   $('#aTip').textContent=pick?({new:'在模型表面点击添加浇口 · Esc 结束',move:'在当前零件表面重新取点',feature:'点击当前零件表面放置特征'})[pick]:'单击选件　·　拖动旋转　·　滚轮缩放'
+  if(before)$('#aTip').textContent='原件只读　·　点击「原件」返回编辑'
+  else if(plane)$('#aTip').textContent='切面预览　/　'+ABC[plane.axis]+' 轴　'+plane.cuts.map(x=>x+'%').join('　')
+  else if(s.splitCount&&!pick)$('#aTip').textContent='已分割 '+s.splitCount+' 次　·　'+(o.labels?'点击编号选件':'点击模型选件')
   $('#aTip').classList.toggle('live',!!pick)
-  for(const [action,chosen] of Object.entries({solo,before,wire}))$('[data-e='+action+']').classList.toggle('chosen',chosen)
-  $('#aExplode').disabled=solo
+  for(const [action,chosen] of Object.entries({solo,before,wire,labels}))$('[data-e='+action+']').classList.toggle('chosen',chosen)
+  for(const a of ['solo','labels','save','inspect'])$('[data-e='+a+']').disabled=before
+  $('#aExplode').disabled=solo||before
   $('[data-e=undo]').disabled=!history.length;$('[data-e=redo]').disabled=!future.length
  }
  function refresh(fit=false){
@@ -229,12 +267,14 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
   tree();props();paint(fit)
  }
  function mode(x){
+  if(before){before=false;tree()}
   tab=x;pick=x==='gate'&&!current()?'new':x==='feature'?'feature':'';selectedFace=null
+  if(x==='split')heat=false
   if(tab==='gate')residue=true
-  props();paint()
+  props();paint(x==='split'?'keep':false)
  }
  function hit({i,at,normal}){
-  if(busy)return
+  if(busy||before)return
   if(!pick){select(i);$('.aNode.selected')?.scrollIntoView({block:'nearest'});return}
   if(i!==s.sel&&pick!=='new')return notify('请点选当前零件，或先隔离它。')
   if(pick==='feature'){selectedFace={at,normal};pick='';props();paint();return}
@@ -270,7 +310,15 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
    if(final){notify('输入范围为 '+x.min+' 至 '+x.max);props();paint()}
    return
   }
-  if(key==='percent'){k=v;$('#aSection').value=k;paint();return}
+  if(key==='percent'||key==='station'){
+   const length=dims(part().g)[axis]
+   const pct=key==='percent'?v:v/length*100
+   if(pct<1||pct>99){if(final){notify('切面应位于长度的 1% 至 99% 之间。');props();paint()}return}
+   k=round(pct);$('#aSection').value=k
+   if(key==='station')$('[data-n=percent]').value=k
+   else $('[data-n=station]').value=round(k*length/100)
+   paint();return
+  }
   if(key.startsWith('point')){
    if(!final)return
    const pt=(tab==='gate'?current():selectedFace).at.slice()
@@ -305,7 +353,7 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
    }
    modal.close();run('正在重建…',async()=>{
     const parts=await sample(key,params)
-    if(!dead){resetUI();commit({...s,parts,sel:0,spec:params},true)}
+    if(!dead){resetUI();explode=0;labels=false;$('#aExplode').value=0;commit({...s,parts:identify(parts),sel:0,spec:params,splitCount:0,spread:0},true)}
    })
   })
  }
@@ -313,11 +361,13 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
   task=null
   let text=q.normalize('NFKC').replace(/\s+/g,'').replace(/[。！!]$/,'').replace(/^(请)?(帮我)?(将|把)?/,'')
   if(/^(查看|打开|检查)(浇口|进胶点)$/.test(text)){mode('gate');return answer('当前零件有 '+part().gates.length+' 个浇口。可在表面取点。')}
-  const name=s.parts.map((p,i)=>[p.name.normalize('NFKC'),i]).sort((a,b)=>b[0].length-a[0].length).find(([name])=>text.startsWith(name.replace(/\s+/g,'')))
+  const name=s.parts.flatMap((p,i)=>[[p.name.normalize('NFKC'),i],[p.code,i]]).sort((a,b)=>b[0].length-a[0].length).find(([name])=>text.toUpperCase().startsWith(name.replace(/\s+/g,'').toUpperCase()))
   const index=name?name[1]:s.sel,p=s.parts[index]
   if(name)text=text.slice(name[0].replace(/\s+/g,'').length)
   if(!text&&name){select(index);return}
-  if(/^沿[xyz]轴分割$/i.test(text)){axis=ABC.indexOf(text[1].toUpperCase());select(index);mode('split');return answer('已展示切面。请核对切面位置后确认分割。')}
+  if(/^沿[xyz]轴分割$/i.test(text)){axis=ABC.indexOf(text[1].toUpperCase());select(index);method='manual';mode('split');return answer('已展示切面。请核对切面位置后确认分割。')}
+  const splitIntent=text.match(/^自动(?:拆分|分割)(?:成|为)?([234])?(?:份|件|块)?$/)
+  if(splitIntent){select(index);count=Number(splitIntent[1]||2);method='auto';mode('split');return answer('已设置自动拆分为 '+count+' 件。请点击推荐切面，预览后确认。')}
   const dir=text.match(/^(向)?(上|下|左|右|前|后)移(?:动)?(\d+(\.\d+)?)(mm|毫米)?$/i)
   const spin=text.match(/^(沿|绕)?([XYZ])轴?旋转(-?\d+(?:\.\d+)?)(°|度)?$/i)
   let edited={...p,hidden:false},lines=[]
@@ -384,20 +434,48 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
    case 'undo':case 'redo':undo(cmd==='undo');break
    case 'solo':solo=!solo;paint('keep');break
    case 'wire':wire=!wire;paint();break
-   case 'before':before=!before;paint();break
+   case 'original':case 'before':before=!before;pick='';wire=false;refresh('keep');break
+   case 'sourceSave':if(s.file)save(s.file,s.file.name);break
+   case 'resetAll':{
+    resetUI();explode=0;labels=false;$('#aExplode').value=0
+    const initial=history[0]||s
+    commit({...initial,parts:s.original,splitCount:0,spread:0},'keep');break
+   }
+   case 'labels':labels=!labels;paint();break
    case 'fit':engine.fit('keep');break
    case 'in':case 'out':engine.zoom(cmd==='in'?.8:1.25);break
    case 'iso':case 'face':case 'top':case 'side':engine.fit(cmd);break
-   case 'split':mode('split');break
+   case 'manual':case 'auto':case 'split':
+    if(cmd==='manual'&&advice){axis=advice.plan.axis;k=advice.plan.cuts[0]}
+    method=cmd==='auto'?'auto':'manual';advice=null
+    mode('split');$('.aProps').scrollTop=0
+    if(innerWidth<=945)$('#aForm').scrollIntoView({block:'nearest'})
+    break
+   case 'count':count=+arg;advice=null;props();paint();break
+   case 'recommend':return run(local?'分析截面，等待 Qwen4 Max 选取切面…':'正在分析截面…',async()=>{
+    const rev=version
+    const a=await recommend(p,count,liveAnswer,local,s.demo&&!history.length)
+    if(dead||version!==rev)return
+    advice=a;props();paint('keep')
+   })
    case 'tab':mode(arg);break
    case 'restore':commit(replaced({...p,g:p.base,move:[0,0,0],angles:[0,0,0],gates:[],edits:[]}),true);break
    case 'axis':axis=+arg;props();paint();break
    case 'slice':return run('沿切面分割…',async()=>{
-    const halves=await split(p,axis,k)
+    const plan=method==='auto'?advice?.plan:{axis,cuts:[k]}
+    if(!plan)return
+    const halves=await split(p,plan.axis,plan.cuts)
     if(dead)return
-    const parts=s.parts.slice();parts.splice(s.sel,1,...halves)
-    tab='part';explode=22;solo=false;$('#aExplode').value=explode;commit({...s,parts},'keep')
-    notify('已分割为两个独立零件。分解视图不影响装配坐标。')
+    const parts=s.parts.slice()
+    const available=['#067f83','#3e74bb','#7e5db4','#bf4864','#63a33b','#326179','#bc9958','#6f81ad','#0385bb'].filter(c=>!s.parts.some(a=>a!==p&&a.color===c))
+    for(const [i,a] of halves.entries())a.color=available[i]||a.color
+    parts.splice(s.sel,1,...halves)
+    const source=method==='auto'?advice.source:'手动分割'
+    tab='part';explode=58;solo=false;labels=true;heat=false;method='manual';pick='';gate=0
+    $('#aExplode').value=explode;filter='';$('#aFilter').value=''
+    commit({...s,parts,splitCount:(s.splitCount||0)+1,spread:explode},'keep')
+    $('.aNode.selected')?.scrollIntoView({block:'nearest'})
+    notify(source+'　'+p.code+' → '+halves.map(p=>p.code).join('、'))
    })
    case 'ft':ft=arg;pick='feature';props();paint();break
    case 'anchor':pick='feature';paint();break
@@ -466,7 +544,7 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
   if(x.id==='aFilter'){filter=x.value;tree()}
   if(x.dataset.n)numeric(x,false)
   if(x.id==='aExplode'){explode=+x.value;paint('keep')}
-  if(x.id==='aSection'){k=+x.value;$('[data-n=percent]').value=k;paint()}
+  if(x.id==='aSection'){k=+x.value;$('[data-n=percent]').value=k;$('[data-n=station]').value=round(k*dims(part().g)[axis]/100);paint()}
  })
  on('change',e=>{
   const x=e.target
@@ -480,7 +558,7 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
  for(const name of ['dragover','drop'])on(name,e=>{e.preventDefault();if(name==='drop')load(e.dataTransfer.files[0])})
  listen(window,'keydown',e=>{
   if(dead||modal.open||busy||!s)return
-  if(e.target.matches('input,select,textarea')){
+  if(e.target.matches('input:not([type=range]):not([type=checkbox]),textarea')){
    if(e.target.dataset.n&&e.key==='Enter')e.target.blur()
    return
   }
@@ -490,7 +568,7 @@ export function editor({app,ic,esc,brand,pop,modal,local,liveAnswer,image,notify
  try{
   engine=viewport($('#aStage'),{pick:hit,miss:()=>notify('请点击当前可见的实体表面。')})
   detail=viewport($('#aMini'),{pick:()=>{},miss:()=>{}})
-  if(route==='example')exampleFile().then(load)
+  if(route==='example')exampleFile().then(file=>load(file,true))
   else{
    const chosen=cases.find(p=>p.id===key)
    selectModel(key,query&&chosen?decodeParams(chosen,query):null).then(()=>{if(!dead&&route==='open')open()})

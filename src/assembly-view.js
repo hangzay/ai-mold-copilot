@@ -4,6 +4,7 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
 import {toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js'
 import {bounds,center,matrix,threeGeom,V,round} from './solid.js'
 import {reach} from './reach.js'
+import {studio,callouts,distance} from './display.js'
 const Z=new T.Vector3(0,0,1)
 function dispose(root){
  root.traverse(o=>{o.material?.dispose();o.geometry?.dispose()})
@@ -12,7 +13,7 @@ function dispose(root){
 function marker(a,active){
  const n=V(a.normal),cut=['hole','pocket'].includes(a.type)
  const d=a.d,h=a.h,offset=.05
- const g=['rib','pocket'].includes(a.type)?new T.BoxGeometry(d,a.w,h):new T.CylinderGeometry(d/2,d/2,h+offset,56).rotateX(Math.PI/2)
+ const g=['rib','pocket'].includes(a.type)?new T.BoxGeometry(d,a.w,h):new T.CylinderGeometry(d/2,d/2,h+offset,128).rotateX(Math.PI/2)
  const obj=new T.Mesh(g,new T.MeshStandardMaterial({color:cut?'#e85a43':a.type==='gate'?'#ff912b':'#02c195',metalness:.22,roughness:.32,transparent:cut,opacity:cut?.64:1,depthTest:!cut,emissive:active?'#6e2400':'#111111'}))
  obj.quaternion.setFromUnitVectors(Z,n)
  obj.position.copy(V(a.at)).addScaledVector(n,cut?-h/2:(h-offset)/2)
@@ -21,27 +22,37 @@ function marker(a,active){
 }
 export function viewport(el,events){
  const renderer=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true})
- renderer.setPixelRatio(Math.min(devicePixelRatio,2))
+ const main=el.id==='aStage'
+ renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio,main?1.48:1.25),2.25))
+ renderer.toneMapping=T.ACESFilmicToneMapping
+ renderer.toneMappingExposure=1.08
  const scene=new T.Scene(),root=new T.Group(),camera=new T.PerspectiveCamera(30,1,.05,5000)
  const pm=new T.PMREMGenerator(renderer),room=new RoomEnvironment(),env=pm.fromScene(room)
  scene.environment=env.texture;scene.environmentIntensity=.65;room.dispose();pm.dispose()
- scene.add(root,new T.HemisphereLight(0xffffff,0xadc5d4,.65))
- for(const [x,y,z,k] of [[3,6,4,1.2],[-4,1,-4,1.1],[1,-3,2,.23]]){
+ scene.add(root,new T.HemisphereLight(0xffffff,0xb6ccde,.48))
+ const light=studio(scene,renderer,main)
+ for(const [x,y,z,k] of [[3,4,-5,2.1],[-4,.2,2,.45],[1,-3,2,.13]]){
   const l=new T.DirectionalLight(0xffffff,k);l.position.set(x,y,z);scene.add(l)
  }
  const canvas=renderer.domElement;canvas.className='aGL';el.prepend(canvas)
  const ctrl=new OrbitControls(camera,canvas),ray=new T.Raycaster(),abort=new AbortController()
  const items=[],dots=[]
  const groupEl=el.querySelector('.aMarks'),legend=el.querySelector('.aLegend')
+ const tags=callouts(el,groupEl)
  let state,opts,clipping,planeGroup,disposed=false,raf=0,down
  function screen(){
+  tags.screen(camera)
   for(const dot of dots){
    const v=dot.obj.getWorldPosition(new T.Vector3()).project(camera)
    dot.badge.style.left=(v.x+1)*50+'%';dot.badge.style.top=(1-v.y)*50+'%'
    dot.badge.hidden=Math.abs(v.x)>1||Math.abs(v.y)>1||Math.abs(v.z)>1||!dot.obj.parent.visible
   }
  }
- function draw(){if(disposed)return;renderer.render(scene,camera);screen()}
+ function draw(){
+  if(disposed)return
+  light.ground.visible=!!opts&&!opts.explode&&!opts.wire&&!opts.heat&&!opts.solo&&camera.position.y>ctrl.target.y+.075*camera.position.distanceTo(ctrl.target)
+  renderer.render(scene,camera);screen()
+ }
  function invalidate(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})}
  ctrl.addEventListener('change',invalidate)
  function fit(view='iso'){
@@ -50,8 +61,8 @@ export function viewport(el,events){
   if(box.isEmpty())return
   const radius=box.getSize(new T.Vector3()).length()/2
   const center=box.getCenter(new T.Vector3())
-  const dir={iso:[-.93,.62,1.42],top:[0,1,.0001],face:[0,0,1],side:[-1,0,0],keep:camera.position.clone().sub(ctrl.target).toArray()}[view]
-  const d=Math.max(.1,radius)*3.83/Math.min(1,camera.aspect)
+  const dir={iso:state?.name==='GT 跑车'&&!opts.solo?[-1.1,.53,1.42]:[-.83,.64,1.52],top:[0,1,.0001],face:[0,0,1],side:[-1,0,0],keep:camera.position.clone().sub(ctrl.target).toArray()}[view]
+  const d=distance(camera,dir,center,items,radius,opts.labels,main)
   ctrl.target.copy(center);camera.position.copy(center).addScaledVector(V(dir).normalize(),d)
   camera.near=d/5000;camera.far=d*150;camera.updateProjectionMatrix()
   ctrl.minDistance=d*.018;ctrl.maxDistance=d*14;ctrl.update();draw()
@@ -59,10 +70,11 @@ export function viewport(el,events){
  function resize(){
   const w=el.clientWidth,h=el.clientHeight
   if(!w||!h||disposed)return
-  renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();draw()
+  renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(items.length)fit('keep');else draw()
  }
  const ro=new ResizeObserver(resize);ro.observe(el);resize()
  function clearMarkers(){
+  tags.clear()
   for(const d of dots)d.badge.remove()
   dots.length=0
   for(const item of items)dispose(item.annotations)
@@ -72,6 +84,7 @@ export function viewport(el,events){
   state=s;opts=o;clearMarkers()
   const {parts,sel}=s
   const box=bounds(parts),ct=box.getCenter(new T.Vector3()),diam=box.getSize(new T.Vector3()).length()
+  light.place(box,ct,diam)
   legend.hidden=true
   for(let i=0;i<parts.length;i++){
    const p=parts[i],active=i===sel,g=p.g
@@ -79,8 +92,11 @@ export function viewport(el,events){
    if(!item||item.g!==g){
     if(item){root.remove(item.group);item.base.dispose();dispose(item.group)}
     const group=new T.Group(),annotations=new T.Group()
-    const smooth=g.index.length<320000
-    const mesh=new T.Mesh(smooth?toCreasedNormals(threeGeom(g),.61):threeGeom(g),new T.MeshStandardMaterial({flatShading:!smooth,side:T.DoubleSide,metalness:.34,roughness:.33}))
+    const smooth=true,raw=threeGeom(g)
+    const base=g.index.length<=680000?toCreasedNormals(raw,.52):raw
+    if(!base.attributes.normal)base.computeVertexNormals()
+    const mesh=new T.Mesh(base,new T.MeshPhysicalMaterial({side:T.DoubleSide,metalness:.34,roughness:.33}))
+    mesh.castShadow=main;mesh.receiveShadow=main
     group.add(mesh,annotations);group.matrixAutoUpdate=false;root.add(group)
     const edges=g.index.length<360000?new T.LineSegments(new T.EdgesGeometry(mesh.geometry,39),new T.LineBasicMaterial({color:0x124653,transparent:true,opacity:.35})):null
     if(edges)group.add(edges)
@@ -92,7 +108,7 @@ export function viewport(el,events){
    if(o.explode&&!o.solo){
     const v=V(center(g)).applyMatrix4(group.matrix).sub(ct)
     if(v.length()<.01)v.set(0,1,0)
-    const delta=v.normalize().multiplyScalar(o.explode/100*diam*(i===0?.16:.3))
+    const delta=p.spread?V(p.spread).multiplyScalar(o.explode/100):v.normalize().multiplyScalar(o.explode/100*diam*(i===0?.16:.3))
     group.matrix.premultiply(new T.Matrix4().makeTranslation(...delta.toArray()))
    }
    group.matrixWorldNeedsUpdate=true
@@ -103,9 +119,14 @@ export function viewport(el,events){
    mat.wireframe=o.wire
    if(mat.vertexColors!==!!heat){mat.vertexColors=!!heat;mat.needsUpdate=true}
    mat.color.set(heat?'#ffffff':p.color)
-   mat.roughness=heat?.86:.32;mat.metalness=heat?0:.32
-   mat.emissive.set(active&&!heat?'#002320':'#000000')
-   if(edges){edges.visible=active&&!o.wire&&!heat;edges.material.color.set('#136462')}
+   const [rough,metal,coat]={paint:[.28,.43,.32],tyre:[.76,.04,0],glass:[.19,.45,.38],chrome:[.22,.8,.22],satin:[.35,.32,.16]}[p.finish||'satin']
+   mat.envMapIntensity=coat>=.32?.61:1
+   mat.roughness=heat?.86:rough;mat.metalness=heat?0:metal
+   if(Boolean(mat.clearcoat)!==Boolean(coat&&!heat))mat.needsUpdate=true
+   mat.clearcoat=heat?0:coat;mat.clearcoatRoughness=.18
+   mat.emissive.set(active&&!heat&&!o.before?'#001718':'#000000')
+   if(edges){edges.visible=active&&!o.wire&&!heat&&!o.before;edges.material.color.set('#135768');edges.material.opacity=.29}
+   if(o.labels)tags.add(item,p,i,active)
    if(heat){
     if(item.heatKey!==p.gates){
      const data=reach(p.g,p.gates)
@@ -131,19 +152,16 @@ export function viewport(el,events){
     badge.title='重新定位 G'+(j+1);groupEl.append(badge)
     dots.push({obj,badge})
    })
-   if(active&&o.plane){
-    const {axis,k}=o.plane,v=V(center(g)),extent=g.box.getSize(new T.Vector3())
+   if(active&&o.plane)for(const k of o.plane.cuts){
+    const {axis}=o.plane,v=V(center(g)),extent=g.box.getSize(new T.Vector3())
     v.setComponent(axis,g.box.min.getComponent(axis)+extent.getComponent(axis)*k/100)
     const g2=new T.PlaneGeometry(extent.getComponent(axis===0?2:0)*1.2,extent.getComponent(axis===1?2:1)*1.2)
-    const plane=new T.Mesh(g2,new T.MeshBasicMaterial({side:T.DoubleSide,color:0x00b696,opacity:.32,transparent:true,depthWrite:false}))
+    const plane=new T.Mesh(g2,new T.MeshBasicMaterial({side:T.DoubleSide,color:0xffb044,opacity:.27,transparent:true,depthWrite:false}))
+    const border=new T.LineSegments(new T.EdgesGeometry(g2),new T.LineBasicMaterial({color:0xdf741f,depthTest:false,transparent:true,opacity:.9}))
+    border.renderOrder=3;plane.add(border)
     if(axis===0)plane.rotation.y=Math.PI/2
     if(axis===1)plane.rotation.x=-Math.PI/2
     plane.position.copy(v);annotations.add(plane)
-   }
-   if(active&&o.before&&p.base){
-    const prev=new T.Mesh(threeGeom(p.base),new T.MeshBasicMaterial({wireframe:true,color:0xed8331,transparent:true,opacity:.21,depthWrite:false}))
-    // The reference remains in assembly coordinates, including before a translation.
-    prev.applyMatrix4(matrix(p).invert());annotations.add(prev)
    }
   }
   while(items.length>parts.length){const item=items.pop();root.remove(item.group);item.base.dispose();dispose(item.group)}
@@ -169,5 +187,5 @@ export function viewport(el,events){
  })
  on('pointercancel',()=>down=null)
  return {render,fit,hit,save:()=>{draw();return canvas.toDataURL('image/png')},zoom(k){camera.position.sub(ctrl.target).multiplyScalar(k).add(ctrl.target);ctrl.update();draw()},
- dispose(){disposed=true;cancelAnimationFrame(raf);abort.abort();ro.disconnect();ctrl.dispose();items.forEach(i=>i.base.dispose());dispose(root);env.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove()}}
+ dispose(){disposed=true;cancelAnimationFrame(raf);abort.abort();ro.disconnect();ctrl.dispose();items.forEach(i=>i.base.dispose());dispose(root);light.dispose();env.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove()}}
 }
