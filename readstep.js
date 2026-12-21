@@ -3,7 +3,8 @@ self.onmessage = async ({data})=>{
  try{
    const occt=await occtimportjs({locateFile: name=>new URL('./kernel/'+name,self.location).href})
    const opts={linearUnit:'millimeter'}
-   if(data.quality!=='auto')Object.assign(opts,{linearDeflectionType:'bounding_box_ratio',linearDeflection:data.quality==='fine'?.00025:.004,angularDeflection:data.quality==='fine'?.18:.75})
+   const settings={ultra:[.00004,.055],fine:[.00012,.11],coarse:[.004,.75]}[data.quality]
+   if(settings)Object.assign(opts,{linearDeflectionType:'bounding_box_ratio',linearDeflection:settings[0],angularDeflection:settings[1]})
    const read=data.iges?occt.ReadIgesFile:occt.ReadStepFile
    const result=read(new Uint8Array(data.buffer),opts)
    if(!result.success||!result.meshes.length)throw Error()
