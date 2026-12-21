@@ -8,10 +8,17 @@ self.onmessage = async ({data})=>{
    const result=read(new Uint8Array(data.buffer),opts)
    if(!result.success||!result.meshes.length)throw Error()
    const send=[]
-   const shapes=result.meshes.map(m=>{
+   const names=[]
+   function visit(n,parent=''){
+    const label=n.name||parent
+    for(const i of n.meshes||[])names[i]=label
+    for(const child of n.children||[])visit(child,label)
+   }
+   if(result.root)visit(result.root)
+   const shapes=result.meshes.map((m,i)=>{
      const pos=new Float32Array(m.attributes.position.array),index=new Uint32Array(m.index.array)
      send.push(pos.buffer,index.buffer)
-     return {pos,index}
+     return {pos,index,name:m.name||names[i]||'',color:m.color}
    })
    postMessage(shapes,send)
  }catch{postMessage(null)}
