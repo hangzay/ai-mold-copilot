@@ -1,0 +1,25 @@
+{
+  "name": "ai-mold-copilot",
+  "version": "1.0.0",
+  "directories": {
+    "example": "examples",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "node tests/check.mjs",
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build"
+  },
+  "type": "module",
+  "dependencies": {
+    "lucide": "^1.94.0",
+    "occt-import-js": "^0.0.23",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.35.6",
+    "vite": "^8.4.5"
+  }
+}
