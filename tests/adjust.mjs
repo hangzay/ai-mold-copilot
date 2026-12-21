@@ -1,0 +1,82 @@
+import {chromium} from 'playwright'
+import {mkdirSync,statSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import {cases} from '../src/cases.js'
+const url=process.env.SITE_URL||'http://127.0.0.1:4173/'
+const qa=process.env.QA_DIR||'../qa/adjust'
+mkdirSync(qa,{recursive:true})
+const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+const page=await browser.newPage({viewport:{width:1440,height:900}})
+const loc=s=>page.locator(s)
+const action=a=>loc('[data-act="'+a+'"]').first().click()
+const errors=[],requests=[]
+page.on('pageerror',e=>{errors.push(e.message);console.log('Error',e.message)})
+page.on('request',req=>{if(req.method()==='POST')requests.push(req.url())})
+page.setDefaultTimeout(14000)
+const shot=async name=>await page.screenshot({path:qa+'/'+name+'.jpg',quality:85,animations:'disabled'})
+try{
+ await page.goto(url+'#review/gt')
+ console.log('AVC',await page.evaluate(()=>document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"')))
+ await loc('.board').waitFor()
+ await shot('before')
+ for(const p of cases){
+  await page.goto(url+'#review/'+p.id)
+  await page.waitForFunction(id=>document.querySelector('#caseSelect')?.value===id,p.id)
+  await action('tune')
+  await loc('#geometry canvas').waitFor()
+  await page.waitForTimeout(180)
+  await shot(p.id)
+  for(const key of ['detail','size','wall'])await loc('[data-field='+key+']').press('ArrowRight')
+  await loc('[data-field=material]').selectOption('PC+ABS')
+  await loc('[data-field=mold]').fill('67')
+  await loc('[data-field=melt]').fill('233')
+  await loc('[data-field=time]').fill('1.4')
+  const box=await loc('#gatePic').boundingBox()
+  await page.mouse.click(box.x+box.width*.32,box.y+box.height*.62)
+  await loc('[data-cmd=B]').click()
+  await page.mouse.click(box.x+box.width*.68,box.y+box.height*.52)
+  await loc('[data-cmd=wire]').click()
+  const [file]=await Promise.all([page.waitForEvent('download'),loc('[data-cmd=stl]').click()])
+  const path=qa+'/'+file.suggestedFilename()
+  await file.saveAs(path)
+  assert(statSync(path).size>500)
+  await loc('#studio [type=submit]').click()
+  assert.equal(await loc('.streak').count(),0)
+  assert.match(page.url(),/point0=.*point1=/)
+  await action('focus-B')
+  await page.reload()
+  await loc('.paramline').waitFor()
+  assert.match(await loc('.paramline').innerText(),/PC\+ABS.+67.+233.+1.4/)
+  await action('report')
+  assert.match(await loc('.sheet').innerText(),/重新求解/)
+  if(p.id==='gt')await shot('edited')
+  await action('close');await action('default')
+  assert.equal(await loc('.board .streak').count(),2)
+  console.log('OK',p.id,file.suggestedFilename())
+ }
+ await action('ask1')
+ assert.equal(requests.length,0)
+ if(process.env.CAD_TEST){
+  await page.goto(url+'#model')
+  await loc('#input').setInputFiles(process.env.CAD_TEST)
+  await loc('#vtools').waitFor({timeout:35000})
+  console.log('STEP',await loc('#dimensions').innerText())
+  await shot('external')
+  assert.equal(requests.length,0)
+ }
+ if(process.env.VIDEO){
+  await page.goto(url+'#video')
+  await action('play-24')
+  await page.waitForFunction(()=>document.querySelector('#movie')?.currentTime>24.3&&!document.querySelector('#movie').paused,null,{timeout:45000})
+  const t=await loc('#movie').evaluate(v=>[v.duration,v.videoWidth,v.videoHeight,v.currentSrc])
+  console.log('Video',t);assert(t[0]>=46)
+  await shot('movie')
+ }
+ await page.setViewportSize({width:390,height:844})
+ await page.goto(url+'#review/frame')
+ await action('tune')
+ await loc('#geometry canvas').waitFor()
+ await shot('phone')
+ assert(await loc('#modal').evaluate(d=>d.scrollWidth<=d.clientWidth+1))
+ assert.deepEqual(errors,[])
+}finally{await browser.close()}

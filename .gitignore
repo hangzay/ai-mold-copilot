@@ -7,3 +7,5 @@ dist/
 test-results/
 public/kernel/
 public/licenses/
+*.csv
+*.pem
