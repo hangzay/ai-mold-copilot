@@ -1,5 +1,6 @@
 import {chromium} from 'playwright'
-import {mkdirSync,statSync} from 'node:fs'
+import {mkdirSync,statSync,readFileSync} from 'node:fs'
+import {STLLoader} from 'three/addons/loaders/STLLoader.js'
 import assert from 'node:assert/strict'
 import {cases} from '../src/cases.js'
 const url=process.env.SITE_URL||'http://127.0.0.1:4173/'
@@ -36,10 +37,19 @@ try{
   await loc('[data-cmd=B]').click()
   await page.mouse.click(box.x+box.width*.68,box.y+box.height*.52)
   await loc('[data-cmd=wire]').click()
+  const desired=Number(await loc('[data-field=size]').inputValue())
+  const height=Number(await loc('[data-field=detail]').inputValue())
   const [file]=await Promise.all([page.waitForEvent('download'),loc('[data-cmd=stl]').click()])
   const path=qa+'/'+file.suggestedFilename()
   await file.saveAs(path)
   assert(statSync(path).size>500)
+  const data=readFileSync(path)
+  const obj=new STLLoader().parse(data.buffer.slice(data.byteOffset,data.byteOffset+data.length))
+  obj.computeBoundingBox()
+  const span=k=>obj.boundingBox.max[k]-obj.boundingBox.min[k]
+  assert(Math.abs(span(p.id==='shield'?'y':'x')-desired)<.001)
+  if(p.id==='gt')assert(Math.abs(span('y')-height)<.001)
+  obj.dispose()
   await loc('#studio [type=submit]').click()
   assert.equal(await loc('.streak').count(),0)
   assert.match(page.url(),/point0=.*point1=/)

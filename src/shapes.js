@@ -88,8 +88,14 @@ function shell(id,{size:s,detail:d,wall:t}){
   bridge([[-s*.021,d-1],[s*.045,d],[s*.135,d-.65],[s*.135,d-.65-t],[s*.045,d-t],[-s*.021,d-1-t]])
   bridge([[s*.265,fy*1.20],[s*.431,fy*1.18],[L,fy*.89],[L,.6],[L-t,.6],[L-t,fy*.89-t],[s*.43,fy*1.18-t],[s*.265,fy*1.2-t]])
  }
+ // Account for bevels and projecting flanges in the requested overall envelope.
  group.updateMatrixWorld()
- const box=new T.Box3().setFromObject(group)
+ const box=new T.Box3().setFromObject(group,true)
+ const axis=id==='shield'?'y':'x'
+ group.scale[axis]=s/(box.max[axis]-box.min[axis])
+ if(id==='gt')group.scale.y=d/(box.max.y-box.min.y)
+ group.updateMatrixWorld()
+ box.setFromObject(group,true)
  group.position.sub(box.getCenter(new T.Vector3()));group.updateMatrixWorld()
  return group
 }
