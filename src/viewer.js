@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {STLLoader} from 'three/addons/loaders/STLLoader.js'
+import {STLExporter} from 'three/addons/exporters/STLExporter.js'
+import {surfaceDesk} from './surface.js'
 function step(buffer,live){
  return new Promise((resolve,reject)=>{
   const worker=new Worker('./readstep.js')
@@ -24,6 +26,8 @@ function step(buffer,live){
 }
 export async function preview(el,file,live){
  const stl=/\.stl$/i.test(file.name),raw=await file.arrayBuffer()
+ const digest=crypto.subtle?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)).slice(0,16),n=>n.toString(16).padStart(2,'0')).join(''):''
+ if(!live())return
  if(stl&&raw.byteLength>=84&&new DataView(raw).getUint32(80,true)>Math.floor((raw.byteLength-84)/50)&&!new TextDecoder().decode(raw.slice(0,250)).trimStart().startsWith('solid'))throw Error('无法识别 STL 数据')
  const geo=stl?[new STLLoader().parse(raw)]:await step(raw,live)
  if(!live())return
@@ -37,14 +41,16 @@ export async function preview(el,file,live){
    faces+=(g.index?.count||g.attributes.position.count)/3
    group.add(new T.Mesh(g,mat))
  }
- const bbox=new T.Box3().setFromObject(group),dim=bbox.getSize(new T.Vector3()),scale=dim.length()
+ const meshes=group.children.slice()
+ const bbox=new T.Box3().setFromObject(group,true),dim=bbox.getSize(new T.Vector3()),scale=dim.length()
  if(!Number.isFinite(scale)||!scale||!faces)throw Error('模型中没有可预览的三角面')
  if(faces<55000&&geo.length<100){
   for(const g of geo){const outline=new T.EdgesGeometry(g,28);edges.push(outline);group.add(new T.LineSegments(outline,edgeMaterial))}
  }
- const dims='包围盒 '+dim.toArray().map(v=>+v.toFixed(2)).join(' × ')+' mm'+(stl?'（假设单位）':'')+'  ·  '+Math.round(faces).toLocaleString()+' 三角面'
- group.position.sub(bbox.getCenter(new T.Vector3()))
- scene.add(group,new T.HemisphereLight(0xffffff,0x9cc3d6,1.82))
+ const dims=()=> '包围盒 '+dim.clone().multiply(root.scale).toArray().map(v=>+v.toFixed(3)).join(' × ')+' mm'+(stl?'（假设单位）':'')+'  ·  '+Math.round(faces).toLocaleString()+' 三角面'
+ const root=new T.Group(),center=bbox.getCenter(new T.Vector3())
+ group.position.sub(center);root.add(group)
+ scene.add(root,new T.HemisphereLight(0xffffff,0x9cc3d6,1.82))
  for(const [x,y,z,amount] of [[6,7,3,2.9],[-6,4,-2,2.3],[-3,-6,3,.9]]){
   const d=new T.DirectionalLight(0xffffff,amount);d.position.set(x,y,z);scene.add(d)
  }
@@ -55,16 +61,16 @@ export async function preview(el,file,live){
  renderer.setPixelRatio(Math.min(devicePixelRatio,2))
  el.replaceChildren(renderer.domElement)
  const control=new OrbitControls(camera,renderer.domElement)
- control.minDistance=scale*.15;control.maxDistance=scale*9
- const render=()=>renderer.render(scene,camera)
- function reset(){
-  control.target.set(0,0,0)
-  camera.position.set(.52,.39,1).normalize().multiplyScalar(scale*1.95/Math.min(camera.aspect,1))
-  camera.lookAt(0,0,0);control.update();render()
- }
- function size(){camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix();renderer.setSize(el.clientWidth,el.clientHeight);render()}
- control.addEventListener('change',render);size();reset()
- const obs=new ResizeObserver(size);obs.observe(el)
- return {dims,reset,mesh(){mat.wireframe=!mat.wireframe;render();return mat.wireframe},
-  dispose(){obs.disconnect();control.dispose();[...geo,...edges].forEach(g=>g.dispose());edgeMaterial.dispose();mat.dispose();renderer.dispose();renderer.forceContextLoss()}}
+ const desk=surfaceDesk({el,renderer,control,camera,scene,root,meshes,dim,center})
+ return {...desk,get dims(){return dims()},digest,
+  mesh(){mat.wireframe=!mat.wireframe;desk.render();return mat.wireframe},
+  stl(){
+   // Preserve the imported coordinate system. Scale around the model centre, not the camera.
+   const output=new T.Group()
+   for(const mesh of meshes)output.add(new T.Mesh(mesh.geometry,mat))
+   output.scale.copy(root.scale);output.position.copy(center).sub(center.clone().multiply(root.scale))
+   output.updateMatrixWorld(true)
+   return new Blob([new STLExporter().parse(output,{binary:true})],{type:'model/stl'})
+  },
+  dispose(){desk.dispose();control.dispose();[...geo,...edges].forEach(g=>g.dispose());edgeMaterial.dispose();mat.dispose();renderer.dispose();renderer.forceContextLoss()}}
 }

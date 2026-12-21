@@ -4,6 +4,8 @@ import {studio} from './studio.js'
 import {normalize,altered,summary,encodeParams,decodeParams,gateLabel} from './params.js'
 import guides from './guides.json'
 import './studio.css'
+import {importedReview} from './imported.js'
+import './imported.css'
 const icons={ArrowRight,ArrowUpRight,ArrowLeft,ArrowUp,Box,Layers,CloudUpload,FileText,Printer,Check,ChevronDown,ChevronRight,ScanLine,Menu,X,Expand,Sparkles,Eye,EyeOff,Link2,Plus,Minus,RotateCcw,MousePointer2,Orbit,Download,Info,PanelTop,ClipboardCheck,SlidersHorizontal,View,ShieldCheck,BookOpen,Grid2x2,Play,Move3d,Lightbulb,MessagesSquare}
 const ic=(name,size=19)=>createElement(icons[name],{width:size,height:size,'stroke-width':1.8,'aria-hidden':'true'}).outerHTML
 const $=q=>document.querySelector(q),app=$('#app'), modal=$('#modal')
@@ -13,7 +15,7 @@ const tag=(t,href,cls='')=>`<a class="${cls}" href="${href}">${t}</a>`
 const brand=`<a class="brand" href="#home"><img src="./mark.svg" width="34" height="34" alt="">AI Mold Copilot</a>`
 const route=id=>'#review/'+id
 const guideSteps=[
- ['Box','选择零件','打开一个样例，或在本地预览 STEP、STP 和 STL 文件。'],
+ ['Box','选择零件','打开一个样例，或在本地导入 STEP、STP 和 STL 文件。'],
  ['ScanLine','标出重点外观面','选择不能有明显接痕的区域，比较两种进胶方案。'],
  ['ClipboardCheck','生成评审单','核对风险位置和待查项，打印或另存为一页 PDF。']
 ]
@@ -59,7 +61,7 @@ function home(){
  <div class="caption">GT 跑车外壳 <i></i> 模具与成型件示意</div>
  </div></section>
  <section class="wrap gallery" id="cases"><div class="sectionhead"><div><h2>样例展示</h2><p>选一个零件，查看进胶位置如何影响外观。</p></div>
- ${tag(ic('CloudUpload',18)+'预览自己的模型','#model','textlink')}</div>
+ ${tag(ic('CloudUpload',18)+'评审自己的模型','#model','textlink')}</div>
  <div class="tiles">${cases.map((p,i)=>`<a class="tile" href="${route(p.id)}"><div class="pic">
  <img src="${image(p)}" alt="${p.name}"><span>0${i+1}</span></div><div class="tiletext"><h3>${p.name}${ic('ArrowUpRight',18)}</h3><p>${p.type}</p></div></a>`).join('')}</div>
  <p class="small muted">样例中的风险标记为预设示意，供体验评审流程使用。</p></section>
@@ -70,8 +72,8 @@ function home(){
  <section id="features"><div class="wrap features"><div class="featurescopy"><div class="kicker">产品功能</div><h2>开模前多比较一次，<br>试模后少一分返工风险</h2>
  <div id="featurelist">${[['ScanLine','把风险标在零件上','在同一视角下对照方案 A 和 B，点击橙色区域查看可能的熔接痕。'],['Sparkles','让助手解释取舍','选择车门、底沿或两者，查看不同外观要求下的复核建议。'],['FileText','生成可打印的评审单','把进胶条件、风险对比图和工程师备注放在一页，带到试模现场。']].map(([i,h,d])=>`<article>${ic(i,22)}<div><h3>${h}</h3><p>${d}</p></div></article>`).join('')}</div></div>
  <figure><img src="./media/inspection.webp" loading="lazy" alt="质检员检查跑车的车门和底沿"><figcaption>首轮试模 · 外观复核示意</figcaption></figure></div></section>
- <section class="wrap instructions" id="guide"><div class="sectionhead"><h2>三步完成样例评审</h2>${tag('开始评审 '+ic('ArrowRight'),route('gt'),'textlink')}</div>
- <div class="steps">${guide()}</div><details><summary>自选模型可以得到什么结果？${ic('ChevronDown')}</summary><p>自选文件只在本机解析。可以旋转和缩放模型、查看包围盒尺寸、检查材料和工艺资料。当前演示未连接物理求解器，不会为自选模型生成预测图。</p></details>
+ <section class="wrap instructions" id="guide"><div class="sectionhead"><h2>三步完成零件评审</h2>${tag('开始评审 '+ic('ArrowRight'),route('gt'),'textlink')}</div>
+ <div class="steps">${guide()}</div><details><summary>自选模型可以得到什么结果？${ic('ChevronDown')}</summary><p>导入 STEP、STP 或 STL 后，可以调整三轴尺寸，在模型表面指定两个进胶点和重点检查位，同步比较两套方案，并导出 STL 和评审单。接痕由人工标注，几何距离不能代替物理仿真。</p></details>
  <details><summary>AI 助手的判断依据是什么？${ic('ChevronDown')}</summary><p>样例讲解由 Qwen4 Max 生成后校订。公开版使用预设讲解和本地指令，本机版支持实时问答。调整模型或工艺条件后，基准风险图失效。实际开模仍需工程师结合求解和试模结果复核。</p></details></section>
  <footer><div class="wrap">${brand}<small>交互演示 · 样例数据仅用于流程说明</small>${tag('返回顶部 '+ic('ArrowUp',16),'#home','textlink')}</div></footer>`
 }
@@ -177,68 +179,63 @@ function toPrint(){
  $('#print').replaceChildren(sheet);window.print()
 }
 
-let fileKey=0,fileInfo=null
+let fileKey=0,fileInfo=null,custom=null
 function model(){
- app.innerHTML=`<div class="wrap">
- ${head('本地模型预览','导入模型',tag('打开车壳评审 '+ic('ArrowRight',16),route('gt'),'btn outline'))}
+ app.innerHTML=`<div class="wrap" id="custom">
+ ${head('自选零件评审','导入模型','<div id="fileActions" class="actions" hidden></div>'+tag('样例工作台 '+ic('ArrowRight',16),route('gt'),'btn outline switchSample'))}
+ <div id="recover" class="restoreBanner" hidden></div>
  <div class="reviewGrid"><section class="paper viewer">
  <div class="boardtitle"><div><h2 id="fileTitle">三维视图</h2></div>${btn('select',ic('CloudUpload',17)+'选择文件','textlink')}</div>
  <input id="input" type="file" accept=".stp,.step,.stl" hidden>
- <div id="viewport"><div id="empty">${ic('Box',46)}<h3>将零件拖到这里</h3><p>STEP、STP 或 STL，单个文件不超过 30 MB</p><div class="actions">${btn('select','选择模型','btn deep')+tag('试用盾牌模型','#model/example','btn outline')}</div></div></div>
+ <div id="fileBar" hidden></div>
+ <div id="viewport"><div id="empty">${ic('Box',46)}<h3>将零件拖到这里</h3><p>STEP、STP 或 STL，单个文件不超过 30 MB</p><p>调整尺寸，在三维表面标注进胶点，生成 A/B 评审单</p><div class="actions">${btn('select','选择模型','btn deep')+tag('试用盾牌模型','#model/example','btn outline')}</div></div></div>
  <div class="modelstrip"><span id="dimensions">解析成功后可旋转、缩放和查看尺寸</span><div id="vtools" hidden>${btn('mesh',ic('Grid2x2',16)+'网格','textlink')+btn('reset',ic('RotateCcw',16)+'复位','textlink')}</div></div>
+ <div id="pinTray" hidden></div>
  </section>
- <aside class="paper formpanel"><h2>资料检查</h2><p>补充材料与成型条件，整理待确认项。</p>
+ <aside class="paper formpanel" id="process"><div id="sizeFields" hidden></div><h2>材料与工艺</h2><p class="beforeLoad">补充材料与成型条件，整理待确认项。</p>
  <label>材料类别<select id="mat"><option>ABS</option><option>PP</option><option>PC</option><option>PC+ABS</option><option>POM</option><option>PA6</option><option>其他</option></select></label>
  <label>材料牌号<input id="grade" placeholder="按原厂材料单填写" maxlength="60"></label>
  <div class="duo"><label>模温（°C）<input id="mold" type="number" placeholder="待确认"></label><label>熔体温度（°C）<input id="melt" type="number" placeholder="待确认"></label></div>
- <label>注射时间（秒）<input id="time" type="number" min="0" step="any" placeholder="待确认"></label>
+ <div class="duo"><label>注射时间（秒）<input id="time" type="number" min="0.01" step="any" placeholder="待确认"></label><label>名义壁厚（mm）<input id="wall" type="number" min="0.01" step="any" placeholder="仅记录"></label></div>
  <div id="missing"></div>
  ${btn('save',ic('Download',16)+'导出资料清单','btn deep')}</aside></div>
- <div class="reviewFoot">${ic('ShieldCheck',17)} <span>模型只在浏览器内解析，不上传。此处只检查资料是否齐全，不对自选零件生成仿真结果。</span>
- <a class="textlink" href="./shield.step" download>下载盾牌 STEP</a></div>
- ${local?`<form id="importAsk" class="paper formpanel"><h2>Qwen4 Max · 导入模型答疑</h2>
- <p>提问时仅向千问发送包围盒尺寸、填写的工艺资料和问题。原始模型与文件名留在本机。</p>
- <label>评审问题<input required maxlength="450" placeholder="例如，按这组资料，开模评审还需要补充什么？"></label>
- <button class="btn deep">发送问题</button><p id="answer" role="status"></p></form>`:''}</div>`
+ <div id="assessment" hidden></div>
+ <div class="reviewFoot">${ic('ShieldCheck',17)} <span>原始模型只在浏览器内解析。表面标注仅用于方案讨论，未执行模流仿真。</span>
+ <a class="textlink" href="./shield.step" download>下载盾牌 STEP</a></div></div>`
+ if(location.hash.includes('?setup=')){$('#recover').hidden=false;$('#recover').textContent='此链接包含评审设置。请选择同一份原始模型，核对文件后即可恢复。'}
  let vp=$('.viewer')
  for(const e of ['dragover','dragleave','drop'])vp.addEventListener(e,x=>{
   x.preventDefault();vp.classList.toggle('dragging',e==='dragover')
   if(e==='drop'&&x.dataTransfer.files[0])loadFile(x.dataTransfer.files[0])
  })
  $('#input').onchange=e=>{if(e.target.files[0])loadFile(e.target.files[0]);e.target.value=''}
- $('.formpanel').oninput=()=>{checkFields();if($('#answer'))$('#answer').textContent=''};checkFields()
- if(local)$('#importAsk').onsubmit=async e=>{
-  e.preventDefault()
-  const output=$('#answer'),button=$('#importAsk button'),question=$('#importAsk input').value.trim()
-  if(!fileInfo?.dims){output.textContent='请先导入并成功解析模型。';return}
-  if(!question)return
-  const key=fileKey,snapshot=checkFields()
-  button.disabled=true;output.textContent='正在检查资料…'
-  try{
-   const info={dims:fileInfo.dims,material:$('#mat').value,grade:$('#grade').value,mold:$('#mold').value,melt:$('#melt').value,time:$('#time').value}
-   const result=await liveAnswer({id:'import',info,question})
-   if(key===fileKey&&snapshot===checkFields())output.textContent=result
-  }catch{if(key===fileKey)output.textContent='请求未完成，请检查连接，稍后重试。'}
-  finally{button.disabled=false}
- }
+ $('#process').oninput=checkFields;checkFields()
 }
 function checkFields(){
  let values=[['零件模型',fileInfo?.name],['模型尺寸',fileInfo?.dims],['材料类别',$('#mat').value],['材料牌号',$('#grade').value.trim()],['模温',$('#mold').value?$('#mold').value+' °C':null],['熔体温度',$('#melt').value?$('#melt').value+' °C':null],['注射时间',Number($('#time').value)>0?$('#time').value+' 秒':null]]
+ values.push(['名义壁厚',Number($('#wall').value)>0?$('#wall').value+' mm':null])
  let missing=values.filter(d=>!d[1]&&d[0]!=='模型尺寸').map(d=>d[0])
  $('#missing').textContent=missing.length?'待补充或检查：'+missing.join('、'):'基本资料已填写。请工程师核对参数是否适用于该材料。'
  return ['AI Mold Copilot  /  开模前资料清单','本地预览，未执行物理求解','',...values.map(d=>d[0]+'　'+(d[1]||'待确认')),'','请确认单位、浇口类型、进胶点及重点外观面。'].join('\n')
 }
-function clearReader(){reader?.dispose();reader=null;fileInfo=null;fileKey++}
+function clearReader(){custom?.destroy();custom=null;reader?.dispose();reader=null;fileInfo=null;fileKey++}
 async function loadFile(file){
+ const changing=!!custom
  clearReader()
- if($('#answer'))$('#answer').textContent=''
+ if(changing){
+  for(const key of ['grade','mold','melt','time','wall'])$('#'+key).value=''
+  $('#mat').value='ABS'
+  $('#recover').hidden=true
+ }
+ note='';$('#print').replaceChildren()
+ $('[data-act=mesh]').classList.remove('wire')
  const key=fileKey,vp=$('#viewport')
  $('#fileTitle').textContent=file?.name||'盾牌示例.step';$('#dimensions').textContent='等待读取';$('#vtools').hidden=true
  vp.innerHTML=`<div class="loading"><div class="spinner"></div>正在本机解析三维几何…</div>`
  checkFields()
  try{
    if(!file){
-    const res=await fetch('./shield.step')
+     const res=await fetch('./shield.step')
     if(!res.ok)throw Error('无法获取示例模型')
     file=new File([await res.blob()],'机甲盾牌示意.step')
    }
@@ -250,6 +247,7 @@ async function loadFile(file){
    if(key!==fileKey){inst?.dispose();return}
    reader=inst;$('#vtools').hidden=false;$('#dimensions').textContent=inst.dims
    fileInfo={name:file.name,dims:inst.dims}
+   custom=importedReview({reader,info:fileInfo,local,liveAnswer,checkFields,notify,pop,esc,btn,ic,brand,setNote:v=>note=v,example:!$('#input').files?.length&&location.hash.split('?')[0]==='#model/example'&&file.name==='机甲盾牌示意.step'})
  }catch(e){
    if(key!==fileKey)return
    const msg=/^请|^模型|^浏览器|^无法|^解析/.test(e.message)?e.message:'无法解析文件，请检查格式和几何数据'
@@ -277,7 +275,7 @@ function start(){
  }else{
   home();if(['cases','guide','features','video'].includes(key))requestAnimationFrame(()=>document.getElementById(key)?.scrollIntoView())
  }
- document.title=(key==='review'?active.name+'评审':key==='model'?'模型预览':'注塑开模评审助手')+' · AI Mold Copilot'
+ document.title=(key==='review'?active.name+'评审':key==='model'?'自选零件评审':'注塑开模评审助手')+' · AI Mold Copilot'
 }
 function redraw(){let y=scrollY;review();window.scrollTo(0,y)}
 function applyConfig(c){
@@ -303,7 +301,7 @@ document.addEventListener('click',async e=>{
  if(a==='reset')return reader?.reset()
  if(a==='mesh'){const on=reader?.mesh();b.classList.toggle('wire',on);return}
  if(a==='save'){
-  const url=URL.createObjectURL(new Blob(['\ufeff'+checkFields()],{type:'text/plain;charset=utf-8'}))
+  const url=URL.createObjectURL(new Blob(['\ufeff'+checkFields()+(custom?.details()||'')],{type:'text/plain;charset=utf-8'}))
   const download=document.createElement('a');download.href=url;download.download='开模前资料清单.txt';download.click();setTimeout(()=>URL.revokeObjectURL(url),2500);return
  }
  if(a==='help')return pop('使用说明',`<div class="modalbody"><div class="steps">${guide()}</div><p>青色圆点是候选进胶点，橙色标记是潜在接痕。使用图层开关查看原始零件。点击橙色位置打开复核说明。</p><p>助手基于样例和重点外观面给出建议。没有执行真实的物理求解。</p></div>`,true)

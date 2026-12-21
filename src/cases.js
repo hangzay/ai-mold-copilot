@@ -38,7 +38,7 @@ export function actionFor(p,q) {
 }
 export function explain(p,focus,q){
  const d=decision(p,focus), a=p.face[0],b=p.face[1]
- if(/文件|格式|模型|导入|上传/i.test(q))return '使用“导入模型”在本地查看 STEP、STP 或 STL，可旋转和测量包围盒。自选零件只能整理资料，不能套用当前样例的风险判断。'
+ if(/文件|格式|模型|导入|上传/i.test(q))return '打开“导入模型”，在本地选择 STEP、STP 或 STL。可调整尺寸、在三维表面标注两套进胶方案和重点位、记录接痕并输出评审单。自选模型不会套用样例接痕。'
  if(/两个区域|两处|都要|都不|都很|不能接受|都关注/.test(q))return decision(p,'both').reason
  if(/(区别|差异|对比)/.test(q))return '方案 A 从'+p.gate[0]+'进胶，示意接痕在'+a+'。方案 B 从'+p.gate[1]+'进胶，位置变为'+b+'。'+d.title+'。'
  if(/(准确|精度|可信吗|真的|误差|求解|真实|仿真值|压力|时间|多久|几秒|百分|成本|节省|钱|报价|收[费入])/.test(q))return '当前是预设示意，不能从图上得出精度、周期或费用。建议用同版试模件核对风险区，再记录修模、试机和材料成本。'

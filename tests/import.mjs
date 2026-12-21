@@ -1,0 +1,120 @@
+import {chromium} from 'playwright'
+import assert from 'node:assert/strict'
+import {mkdirSync,readFileSync} from 'node:fs'
+import {STLLoader} from 'three/addons/loaders/STLLoader.js'
+const base=process.env.SITE_URL||'http://127.0.0.1:4173/'
+const qa=process.env.QA_DIR||'../qa/import'
+const file=process.env.CAD_TEST||'public/shield.step'
+const local=base.startsWith('http://127.0.0.1:8787/')
+mkdirSync(qa,{recursive:true})
+const browser=await chromium.launch({args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']})
+const page=await browser.newPage({viewport:{width:1440,height:960},locale:'zh-CN'})
+page.setDefaultTimeout(28000)
+const errors=[],posts=[]
+page.on('pageerror',e=>{console.log('Error',e.message);errors.push(e.message)})
+page.on('request',r=>{if(r.method()==='POST')posts.push(r.postData())})
+const $=s=>page.locator(s).first()
+const get=k=>$('[data-review="'+k+'"]')
+const cmd=k=>get(k).click()
+const waitReady=()=>$('#pinHint').waitFor({timeout:65000})
+const setFile=async name=>{await $('#input').setInputFiles(name);await waitReady()}
+async function checkWidth(){
+ const [total,viewport]=await page.evaluate(()=>[document.documentElement.scrollWidth,window.innerWidth])
+ assert(total<=viewport+1,'Overflow '+total+' vs '+viewport)
+}
+const shot=async name=>page.screenshot({path:qa+'/'+name+'.jpg',fullPage:true,quality:88})
+const ask=async q=>{await $('#importAsk input').fill(q);await $('#importAsk button').click()}
+async function onSurface(key){
+ await cmd('pin-'+key)
+ const rect=await $('#viewport canvas').boundingBox()
+ // Pick a rendered surface pixel via the actual model's projection.
+ const pin=await $('[data-pin='+({A:'F2',RA:'B',RB:'F1',B:'F1'}[key]||'F2')+']').boundingBox()
+ await page.mouse.click(pin.x+pin.width/2,pin.y+pin.height/2)
+ if(await get('pin-'+key).getAttribute('aria-pressed')==='true')throw Error('Cannot attach '+key+' to the mesh '+JSON.stringify(rect))
+}
+try{
+ await page.goto(base+'#model')
+ await setFile(file)
+ console.log('loaded',await $('#dimensions').innerText())
+ assert.equal(await page.locator('[data-pin]').count(),4)
+ await shot('single')
+ const dims=await page.locator('[data-axis]').evaluateAll(xs=>xs.map(x=>+x.value))
+ await $('#lockAxes').uncheck()
+ await $('[data-axis="0"]').fill('66')
+ await $('[data-axis="0"]').press('Enter')
+ assert.equal(+await $('[data-axis="1"]').inputValue(),dims[1])
+ await $('#mat').selectOption('PC+ABS')
+ for(const [k,v] of Object.entries({grade:'test 123',mold:68,melt:247,wall:2.1,time:1.5,name1:'装配接触面',name2:'正面外观'}))await $('#'+k).fill(''+v)
+ const [download]=await Promise.all([page.waitForEvent('download'),cmd('export')])
+ const stl=qa+'/resized.stl'
+ await download.saveAs(stl)
+ const bytes=readFileSync(stl)
+ const mesh=new STLLoader().parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length))
+ mesh.computeBoundingBox()
+ const extent=mesh.boundingBox.max.clone().sub(mesh.boundingBox.min).toArray()
+ console.log('STL exported',extent)
+ assert(Math.abs(extent[0]-66)<.001&&Math.abs(extent[1]-dims[1])<.001)
+ const before=await $('#measure').innerText()
+ await onSurface('A')
+ assert.notEqual(before,await $('#measure').innerText())
+ await onSurface('RA');await onSurface('RB')
+ await cmd('view-both')
+ assert.equal(await page.locator('[data-pin=F1]').count(),2)
+ await cmd('show-gates');assert.equal(await page.locator('[data-pin=A]').count(),0)
+ await cmd('show-gates')
+ await ask('只检查装配接触面')
+ assert.equal(await get('focus-1').getAttribute('aria-pressed'),'true')
+ await shot('compare')
+ await cmd('share')
+ const link=await $('#reviewUrl').inputValue()
+ assert(!link.includes('test 123')&&!link.includes('shroud')&&link.includes('#model?setup='))
+ const summary=await $('#measure').innerText()
+ await $('[data-act=close]').click()
+ await ask('打开评审单')
+ await $('#note').fill('请重点复查两个候选进胶位置，附首轮试模照片。')
+ await page.evaluate(()=>{window.print=()=>{}})
+ await $('[data-act=print]').click()
+ await page.pdf({path:qa+'/review.pdf',preferCSSPageSize:true,printBackground:true})
+ assert((await $('.sheet').innerText()).includes('装配接触面'))
+ assert.equal(await page.locator('.sheet .fileShots img').count(),2)
+ await $('[data-act=close]').click()
+ await $('#wall').fill('1.8')
+ assert.equal(await page.locator('[data-pin=RA]').count(),0)
+ await page.goto(link)
+ await setFile(stl)
+ assert.match(await $('#recover').innerText(),/不匹配/)
+ assert.equal(await $('#grade').inputValue(),'')
+ await setFile(file)
+ assert.match(await $('#recover').innerText(),/已恢复/)
+ assert.equal(await $('#measure').innerText(),summary)
+ assert.equal(await $('#name1').inputValue(),'装配接触面')
+ assert.equal(await $('#mat').inputValue(),'PC+ABS')
+ assert.equal(await $('#wall').inputValue(),'2.1')
+ assert.equal(await page.locator('[data-pin=RA]').count(),1)
+ assert.equal(posts.length,0)
+ if(local&&process.env.TEST_LIVE){
+  await ask('这件零件如何根据已标注的两处重点安排试模？')
+  await page.waitForFunction(()=>!document.querySelector('#importAsk button').disabled,null,{timeout:50000})
+  const answer=await $('#fileLog').innerText()
+  console.log(answer.slice(0,145));assert(answer.includes('Qwen4 Max'))
+  assert.equal(posts.length,1);assert(!posts[0].includes('shroud')&&!posts[0].includes('.step')&&!posts[0].includes('base64'))
+  assert(JSON.parse(posts[0]).info.review.includes('装配接触面'))
+ }else if(!local){
+  await cmd('ask-0');assert.match(await $('#fileLog').innerText(),/直线距离/)
+  assert.equal(posts.length,0)
+ }
+ await cmd('restore')
+ assert.equal(await $('#wall').inputValue(),'')
+ assert.equal(+await $('[data-axis="0"]').inputValue(),dims[0])
+ await cmd('view-both')
+ for(const width of [390,320,768,1024]){
+  await page.setViewportSize({width,height:853})
+  await page.waitForTimeout(150)
+  await checkWidth()
+  if(width===390)await shot('phone')
+  await cmd('report');await checkWidth();await $('[data-act=close]').click()
+ }
+ await setFile(stl);assert.match(await $('#dimensions').innerText(),/假设单位/)
+ await checkWidth();assert.deepEqual(errors,[])
+ console.log('Custom model workflow passed',base)
+}finally{await browser.close()}
